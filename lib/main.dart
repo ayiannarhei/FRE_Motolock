@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:csv/csv.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +14,13 @@ void main() {
 }
 
 const double kAlcoholLimit = 0.050;
+
+// Shared layout tokens.
+const double kControlHeight = 40;
+const double kControlRadius = 10;
+const double kGap = 18;
+const double kPlotHeight = 250;
+const double kCardRadius = 16;
 
 const String kFont = 'Poppins';
 
@@ -46,25 +52,85 @@ Future<void> loadPoppins() async {
 
 final Uint8List kLogoBytes = base64Decode(kAppIconJpg);
 
-
 // ============================================================
-// BRAND COLORS
+// THEME + BRAND COLORS
 // ============================================================
 
+/// Light / dark mode switch. Flip it with [setDarkMode] so [C] and the
+/// widget tree change together.
+final ValueNotifier<bool> darkMode = ValueNotifier<bool>(false);
+
+void setDarkMode(bool value) {
+  C.dark = value;
+  darkMode.value = value;
+}
+
+/// Brand palette. Brand/semantic colours are constant; text, surface and
+/// border colours follow the selected theme.
 class C {
-  static const red = Color(0xFFED1C24); // MotoLock red (app accent)
+  static bool dark = false;
+
+  // ---- constant brand + semantic colours ----
+  static const red = Color(0xFFED1C24); // MotoLock red
   static const darkRed = Color(0xFFA3141A);
-  static const softRed = Color(0xFFFFEDEE);
-  static const ink = Color(0xFF101217); // logo black / app text
-  static const ink2 = Color(0xFF2A2F38);
-  static const slate = Color(0xFF3B4252);
-  static const gray = Color(0xFF737987); // secondary text
-  static const muted = Color(0xFFB0B5C1);
-  static const border = Color(0xFFE8EBF0);
-  static const surface = Color(0xFFF7F8FA); // app background
-  static const white = Colors.white;
-  static const green = Color(0xFF0E9F6E); // "allowed" state in the app
+  static const green = Color(0xFF0E9F6E); // "allowed" state
   static const amber = Color(0xFFF59E0B);
+  static const indigo = Color(0xFF5B6CF0);
+  static const white = Colors.white;
+  static const neutral = Color(0xFF64748B); // neutral status colour
+  static const soft = Color(0xFF8A92A3); // pending / unknown status colour
+
+  // ---- theme-aware colours ----
+  static Color get ink =>
+      dark ? const Color(0xFFF1F3F7) : const Color(0xFF101217);
+  static Color get ink2 =>
+      dark ? const Color(0xFFD3D8E2) : const Color(0xFF2A2F38);
+  static Color get slate =>
+      dark ? const Color(0xFFAEB6C6) : const Color(0xFF3B4252);
+  static Color get gray =>
+      dark ? const Color(0xFF9BA2B3) : const Color(0xFF737987);
+  static Color get muted =>
+      dark ? const Color(0xFF5E6575) : const Color(0xFFB0B5C1);
+  static Color get border =>
+      dark ? const Color(0xFF2B303B) : const Color(0xFFE8EBF0);
+  static Color get surface =>
+      dark ? const Color(0xFF0D0F14) : const Color(0xFFF5F6F9);
+  static Color get card => dark ? const Color(0xFF161920) : Colors.white;
+  static Color get raised =>
+      dark ? const Color(0xFF1D212A) : const Color(0xFFF7F8FA);
+  static Color get softRed =>
+      dark ? const Color(0xFF3A1519) : const Color(0xFFFFEDEE);
+  static Color get redText => dark ? const Color(0xFFFF7A80) : darkRed;
+  static Color get tip =>
+      dark ? const Color(0xFF2B303B) : const Color(0xFF101217);
+  static Color get shadow =>
+      dark ? Colors.transparent : const Color(0x0F101217);
+}
+
+ThemeData buildTheme(bool dark) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: C.red,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primary: C.red,
+    surface: C.card,
+  );
+  return ThemeData(
+    useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    scaffoldBackgroundColor: C.surface,
+    colorScheme: scheme,
+    fontFamily: kFont,
+    dividerColor: C.border,
+    canvasColor: C.card,
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: C.tip,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: const TextStyle(color: Colors.white, fontSize: 11),
+    ),
+    textSelectionTheme: const TextSelectionThemeData(cursorColor: C.red),
+  );
 }
 
 // ============================================================
@@ -87,7 +153,7 @@ enum Outcome {
   face(
     'Verification Failed',
     'Rider verification failed',
-    C.slate,
+    C.neutral,
     Icons.face_retouching_off_rounded,
   ),
   incomplete(
@@ -99,13 +165,13 @@ enum Outcome {
   inProgress(
     'In Progress',
     'Ride session is still active',
-    C.slate,
+    C.neutral,
     Icons.hourglass_top_rounded,
   ),
   pending(
     'Pending',
     'Ride session has not started',
-    C.gray,
+    C.soft,
     Icons.schedule_rounded,
   ),
   failed(
@@ -117,7 +183,7 @@ enum Outcome {
   unknown(
     'Not Recorded',
     'Session status is not recorded',
-    C.gray,
+    C.soft,
     Icons.help_outline_rounded,
   );
 
@@ -184,7 +250,6 @@ enum Outcome {
   }
 }
 
-
 // ============================================================
 // BrAC RANGES
 // ============================================================
@@ -207,7 +272,6 @@ const bracRanges = [
   BracRange('0.050–0.099', kAlcoholLimit, 0.100),
   BracRange('0.100+', 0.100, null),
 ];
-
 
 // ============================================================
 // CSV CELL HELPERS
@@ -245,8 +309,8 @@ DateTime? parseTimestamp(String? raw) {
 
 List<List<dynamic>> decodeCsv(String text) {
   var clean = text;
-  if (clean.startsWith('\uFEFF')) clean = clean.substring(1);
-  if (clean.startsWith('\u00EF\u00BB\u00BF')) clean = clean.substring(3);
+  if (clean.startsWith('﻿')) clean = clean.substring(1);
+  if (clean.startsWith('ï»¿')) clean = clean.substring(3);
   if (clean.trim().isEmpty) return const [];
   return csv.decode(clean);
 }
@@ -269,6 +333,70 @@ class CsvParse<T> {
 }
 
 // ============================================================
+// USERS (users.csv) — loaded at runtime, used to resolve names
+// ============================================================
+
+class UserDirectory {
+  final Map<String, String> _names; // lower-cased id -> name
+  final int rows;
+
+  const UserDirectory._(this._names, this.rows);
+
+  static const empty = UserDirectory._({}, 0);
+
+  /// Reads `id,name`. Rows whose name is empty or "null" are kept out of the
+  /// lookup so the caller falls back to the original id.
+  static UserDirectory parse(String text) {
+    final rows = decodeCsv(text);
+    if (rows.isEmpty) {
+      throw const FormatException('Users file is empty (no header row found).');
+    }
+    final headers = rows.first
+        .map((v) => v.toString().trim().toLowerCase())
+        .toList();
+    final idCol = headers.indexOf('id');
+    final nameCol = headers.indexOf('name');
+    if (idCol < 0 || nameCol < 0) {
+      throw const FormatException(
+        'Users file is missing required column(s): id, name.',
+      );
+    }
+    final map = <String, String>{};
+    var count = 0;
+    for (var i = 1; i < rows.length; i++) {
+      final row = rows[i];
+      if (row.every((c) => c.toString().trim().isEmpty)) continue;
+      count++;
+      final id = idCol < row.length ? cleanCell(row[idCol]) : null;
+      final name = nameCol < row.length ? cleanCell(row[nameCol]) : null;
+      if (id == null || name == null) continue;
+      map[id.toLowerCase()] = name;
+    }
+    return UserDirectory._(map, count);
+  }
+
+  /// Name for a user id, or null when there is no match / no name.
+  /// Exact match first; ids shortened to 8+ characters by an export are
+  /// matched by prefix, but only when exactly one user fits.
+  String? nameFor(String? id) {
+    if (id == null) return null;
+    final key = id.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    final exact = _names[key];
+    if (exact != null) return exact;
+    if (key.length < 8) return null;
+    String? found;
+    for (final entry in _names.entries) {
+      if (entry.key.startsWith(key) || key.startsWith(entry.key)) {
+        if (found != null && found != entry.value) return null; // ambiguous
+        found = entry.value;
+      }
+    }
+    return found;
+  }
+}
+
+// ============================================================
 // RIDE RECORD MODEL
 // ============================================================
 
@@ -280,18 +408,18 @@ final _attemptPattern = RegExp(
 class Ride {
   final String id;
   final String rider; // rider id exactly as exported ('' if missing)
-  final String? knownName;
-  final String? device; // device_id exactly as exported, null if missing
-  final String status; // lower-cased, '' if missing
+  final String? knownName; // from users.csv, null when unmatched
+  final String? device;
+  final String status;
   final DateTime started;
   final DateTime? ended;
-  final double? initial;
-  final double? finalReading;
+  final double?
+  finalReading; // CSV column initial_brac_level, shown as Final BrAC
   final String? failureReason;
   final String? verificationMethod;
   final String? verificationResult;
   final String? endReason;
-  final int? attempt; // read from failure_reason ("attempt 1 of 3")
+  final int? attempt;
   final int? attemptLimit;
 
   const Ride({
@@ -302,7 +430,6 @@ class Ride {
     required this.status,
     required this.started,
     required this.ended,
-    required this.initial,
     required this.finalReading,
     required this.failureReason,
     required this.verificationMethod,
@@ -314,13 +441,15 @@ class Ride {
 
   Outcome get outcome => Outcome.of(status);
 
+  /// Primary rider text: the user's name, otherwise the original rider id.
   String get riderName =>
-      knownName ??
-      (rider.isEmpty ? 'Unknown rider' : 'Rider ${shortId(rider)}');
+      knownName ?? (rider.isEmpty ? 'Unknown rider' : shortId(rider));
 
   String get result => failureReason ?? outcome.result;
 
-  bool get overLimit => initial != null && initial! >= kAlcoholLimit;
+  bool get overLimit => finalReading != null && finalReading! >= kAlcoholLimit;
+
+  String get rowKey => id.isEmpty ? '${started.toIso8601String()}|$rider' : id;
 }
 
 // ============================================================
@@ -332,40 +461,38 @@ class RideCsv {
     'id',
     'device_id',
     'end_time',
-    'final_brac_level',
+    'initial_brac_level', // DISPLAY MAPPING: shown as "Final BrAC"
     'failure_reason',
     'verification_method',
     'verification_result',
     'end_reason',
   ];
 
-  static CsvParse<Ride> parse(String text) {
+  static CsvParse<Ride> parse(String text, UserDirectory users) {
     final rows = decodeCsv(text);
     if (rows.isEmpty) {
-      throw const FormatException('ride.csv is empty (no header row found).');
+      throw const FormatException('Ride data is empty (no header row found).');
     }
     final headers = rows.first
         .map((v) => v.toString().trim().toLowerCase())
         .toList();
     int col(String name) => headers.indexOf(name);
 
-    // The Supabase export names the rider column user_id; older exports
-    // used rider_id. Accept either.
+    // The export names the rider column user_id; older exports used rider_id.
     final riderCol = col('rider_id') >= 0 ? col('rider_id') : col('user_id');
     final missing = [
-      for (final name in ['start_time', 'status', 'initial_brac_level'])
+      for (final name in ['start_time', 'status'])
         if (col(name) < 0) name,
       if (riderCol < 0) 'rider_id (or user_id)',
     ];
     if (missing.isNotEmpty) {
       throw FormatException(
-        'ride.csv is missing required column(s): ${missing.join(', ')}.',
+        'Ride data is missing required column(s): ${missing.join(', ')}.',
       );
     }
 
     final startCol = col('start_time');
     final statusCol = col('status');
-    final initialCol = col('initial_brac_level');
     final optional = {for (final name in optionalColumns) name: col(name)};
 
     String? cell(List<dynamic> row, int i) =>
@@ -390,11 +517,9 @@ class RideCsv {
         continue;
       }
 
-      final initialRaw = cell(row, initialCol);
-      final finalRaw = opt(row, 'final_brac_level');
-      final initial = parseReading(initialRaw);
+      // Display mapping: initial_brac_level is shown as "Final BrAC".
+      final finalRaw = opt(row, 'initial_brac_level');
       final finalReading = parseReading(finalRaw);
-      if (initialRaw != null && initial == null) badNumbers++;
       if (finalRaw != null && finalReading == null) badNumbers++;
 
       final rider = cell(row, riderCol) ?? '';
@@ -407,15 +532,16 @@ class RideCsv {
         Ride(
           id: opt(row, 'id') ?? '',
           rider: rider,
-          knownName: nameForId(rider),
+          knownName: users.nameFor(rider),
           device: opt(row, 'device_id'),
           status: (cell(row, statusCol) ?? '').toLowerCase(),
           started: started,
           ended: parseTimestamp(opt(row, 'end_time')),
-          initial: initial,
           finalReading: finalReading,
           failureReason: reason,
-          verificationMethod: opt(row, 'verification_method')?.toLowerCase(),
+          verificationMethod: normalizeVerificationMethod(
+            opt(row, 'verification_method'),
+          ),
           verificationResult: opt(row, 'verification_result')?.toLowerCase(),
           endReason: opt(row, 'end_reason'),
           attempt: attemptMatch == null
@@ -437,20 +563,6 @@ class RideCsv {
       unreadableNumbers: badNumbers,
     );
   }
-
-  /// The export may shorten ids to their first 8 characters.
-  static String? nameForId(String rider) {
-    final key = rider.toLowerCase();
-    if (key.isEmpty) return null;
-    for (final entry in kRiderNames.entries) {
-      if (entry.key == key ||
-          entry.key.startsWith(key) ||
-          key.startsWith(entry.key)) {
-        return entry.value;
-      }
-    }
-    return null;
-  }
 }
 
 // ============================================================
@@ -460,6 +572,7 @@ class RideCsv {
 class CompanionRequest {
   final String id;
   final String riderId;
+  final String? riderKnownName;
   final int? attempt;
   final double? alcohol;
   final String status; // lower-cased, 'unknown' if missing
@@ -467,10 +580,12 @@ class CompanionRequest {
   final DateTime? expiresAt;
   final DateTime? respondedAt;
   final String? respondedBy;
+  final String? responderKnownName;
 
   const CompanionRequest({
     required this.id,
     required this.riderId,
+    required this.riderKnownName,
     required this.attempt,
     required this.alcohol,
     required this.status,
@@ -478,7 +593,15 @@ class CompanionRequest {
     required this.expiresAt,
     required this.respondedAt,
     required this.respondedBy,
+    required this.responderKnownName,
   });
+
+  String get riderName =>
+      riderKnownName ?? (riderId.isEmpty ? 'Unknown rider' : shortId(riderId));
+
+  String? get responderName => respondedBy == null
+      ? null
+      : (responderKnownName ?? shortId(respondedBy!));
 
   /// Seconds between created_at and responded_at. Null when there is no
   /// response, or when the timestamps are out of order (invalid).
@@ -502,11 +625,11 @@ class CompanionRequestCsv {
     'responded_by',
   ];
 
-  static CsvParse<CompanionRequest> parse(String text) {
+  static CsvParse<CompanionRequest> parse(String text, UserDirectory users) {
     final rows = decodeCsv(text);
     if (rows.isEmpty) {
       throw const FormatException(
-        'companion.csv is empty (no header row found).',
+        'Companion data is empty (no header row found).',
       );
     }
     final headers = rows.first
@@ -520,7 +643,7 @@ class CompanionRequestCsv {
     ];
     if (missing.isNotEmpty) {
       throw FormatException(
-        'companion.csv is missing required column(s): ${missing.join(', ')}.',
+        'Companion data is missing required column(s): ${missing.join(', ')}.',
       );
     }
 
@@ -555,17 +678,22 @@ class CompanionRequestCsv {
       final alcohol = parseReading(alcoholRaw);
       if (alcoholRaw != null && alcohol == null) badNumbers++;
 
+      final riderId = cell(row, riderCol) ?? '';
+      final by = opt(row, 'responded_by');
+
       records.add(
         CompanionRequest(
           id: opt(row, 'id') ?? '',
-          riderId: cell(row, riderCol) ?? '',
+          riderId: riderId,
+          riderKnownName: users.nameFor(riderId),
           attempt: int.tryParse(opt(row, 'attempt') ?? ''),
           alcohol: alcohol,
           status: (cell(row, statusCol) ?? 'unknown').toLowerCase(),
           createdAt: created,
           expiresAt: parseTimestamp(opt(row, 'expires_at')),
           respondedAt: parseTimestamp(opt(row, 'responded_at')),
-          respondedBy: opt(row, 'responded_by'),
+          respondedBy: by,
+          responderKnownName: users.nameFor(by),
         ),
       );
     }
@@ -613,30 +741,9 @@ class CompanionAnalytics {
       .whereType<double>()
       .toList();
 
-  late final int invalidResponses = requests
-      .where((r) => r.hasInvalidResponse)
-      .length;
-
-  late final int missingAlcohol = requests
-      .where((r) => r.alcohol == null)
-      .length;
-
-  late final int missingAttempt = requests
-      .where((r) => r.attempt == null)
-      .length;
-
   double? get averageResponseSeconds => responseTimes.isEmpty
       ? null
       : responseTimes.reduce((a, b) => a + b) / responseTimes.length;
-
-  double? get medianResponseSeconds {
-    if (responseTimes.isEmpty) return null;
-    final sorted = [...responseTimes]..sort();
-    final mid = sorted.length ~/ 2;
-    return sorted.length.isOdd
-        ? sorted[mid]
-        : (sorted[mid - 1] + sorted[mid]) / 2;
-  }
 }
 
 // ============================================================
@@ -649,9 +756,6 @@ class DayStat {
   const DayStat(this.day, this.counts);
   int count(Outcome o) => counts[o] ?? 0;
   int get total => counts.values.fold(0, (a, b) => a + b);
-  int get failed => counts.entries
-      .where((entry) => entry.key.isFailure)
-      .fold(0, (sum, entry) => sum + entry.value);
 }
 
 DateTime dayOf(DateTime d) {
@@ -679,21 +783,21 @@ class Analytics {
 
   double? get failureRate => resolved == 0 ? null : failures / resolved * 100;
 
-  late final List<Ride> withInitial = rides
-      .where((r) => r.initial != null)
+  /// Rides that have a Final BrAC value in the CSV; others are left out.
+  late final List<Ride> withFinal = rides
+      .where((r) => r.finalReading != null)
       .toList();
 
-  late final double? avgInitial = withInitial.isEmpty
+  late final double? avgFinal = withFinal.isEmpty
       ? null
-      : withInitial.map((r) => r.initial!).reduce((a, b) => a + b) /
-            withInitial.length;
+      : withFinal.map((r) => r.finalReading!).reduce((a, b) => a + b) /
+            withFinal.length;
 
-  late final Ride? peakReading = withInitial.isEmpty
+  late final Ride? peakReading = withFinal.isEmpty
       ? null
-      : withInitial.reduce((a, b) => a.initial! >= b.initial! ? a : b);
+      : withFinal.reduce((a, b) => a.finalReading! >= b.finalReading! ? a : b);
 
-  /// Readings at or above the alcohol limit, whatever the session status.
-  late final int overLimit = withInitial.where((r) => r.overLimit).length;
+  late final int overLimit = withFinal.where((r) => r.overLimit).length;
 
   late final int riders = rides
       .map((r) => r.rider)
@@ -703,16 +807,8 @@ class Analytics {
 
   late final List<int> bracCounts = [
     for (final range in bracRanges)
-      withInitial.where((r) => range.contains(r.initial!)).length,
+      withFinal.where((r) => range.contains(r.finalReading!)).length,
   ];
-
-  // ---- completeness of the exported fields ----
-  late final int missingInitial = total - withInitial.length;
-  late final int missingFinal = rides
-      .where((r) => r.finalReading == null)
-      .length;
-  late final int missingDevice = rides.where((r) => r.device == null).length;
-  late final int missingRider = rides.where((r) => r.rider.isEmpty).length;
 
   /// Days that have at least one ride, oldest first.
   late final List<DayStat> daily = () {
@@ -724,10 +820,6 @@ class Analytics {
     final days = map.keys.toList()..sort();
     return [for (final d in days) DayStat(d, map[d]!)];
   }();
-
-  late final DayStat? busiestDay = daily.isEmpty
-      ? null
-      : daily.reduce((a, b) => b.total > a.total ? b : a);
 }
 
 // ============================================================
@@ -783,16 +875,22 @@ String duration(double? seconds) {
   if (seconds < 60) return '${seconds.round()} sec';
   final minutes = seconds ~/ 60;
   final rest = (seconds % 60).round();
-  return rest == 60
-      ? '${minutes + 1} min 0 sec'
-      : '$minutes min $rest sec';
+  return rest == 60 ? '${minutes + 1} min 0 sec' : '$minutes min $rest sec';
 }
 
 /// "controller_restarted" -> "Controller restarted".
 String humanize(String raw) => capitalize(raw.replaceAll('_', ' '));
 
-String verificationLabel(String? method) =>
-    method == null ? kNotRecorded : capitalize(method);
+String? normalizeVerificationMethod(String? method) {
+  final value = method?.trim().toLowerCase();
+  if (value == null || value.isEmpty || value == 'none') return null;
+  return value;
+}
+
+String verificationLabel(String? method) {
+  final normalized = normalizeVerificationMethod(method);
+  return normalized == null ? 'None' : capitalize(normalized);
+}
 
 String companionStatusLabel(String status) =>
     status == 'unknown' ? kNotRecorded : capitalize(status);
@@ -802,13 +900,13 @@ Color companionStatusColor(String status) {
     case 'used':
       return C.green;
     case 'pending':
-      return C.slate;
+      return C.indigo;
     case 'expired':
       return C.amber;
     case 'declined':
       return C.red;
     default:
-      return C.gray;
+      return C.soft;
   }
 }
 
@@ -821,31 +919,40 @@ class MotoLockApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'MotoLock',
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: C.surface,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: C.red,
-          primary: C.red,
-          surface: C.white,
-        ),
-        fontFamily: kFont,
-        tooltipTheme: TooltipThemeData(
-          decoration: BoxDecoration(
-            color: C.ink,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          textStyle: const TextStyle(color: C.white, fontSize: 11),
-        ),
-      ),
-      home: const AnalyticsDashboard(),
+    return ValueListenableBuilder<bool>(
+      valueListenable: darkMode,
+      builder: (context, dark, _) {
+        C.dark = dark; // keep the palette in step with the theme
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'MotoLock',
+          theme: buildTheme(dark),
+          themeAnimationDuration: Duration.zero,
+          home: const AnalyticsDashboard(),
+        );
+      },
     );
   }
 }
 
+// ============================================================
+// NOTIFICATION MODEL — built only from the loaded data
+// ============================================================
+
+class AppNotice {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String detail;
+  final VoidCallback? onTap;
+  const AppNotice({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.detail,
+    this.onTap,
+  });
+}
 
 // ============================================================
 // DASHBOARD
@@ -858,184 +965,169 @@ class AnalyticsDashboard extends StatefulWidget {
   State<AnalyticsDashboard> createState() => _AnalyticsDashboardState();
 }
 
-/// A line in the data-quality panel.
-class DataNote {
-  final String text;
-  final bool problem;
-  const DataNote(this.text, {this.problem = false});
-}
-
 class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   final scrollController = ScrollController();
-  final searchController = TextEditingController();
-  final companionSearchController = TextEditingController();
+  final tableSearchController = TextEditingController();
   final overviewKey = GlobalKey();
   final ridesKey = GlobalKey();
-  final companionKey = GlobalKey();
 
   Analytics a = Analytics(const []);
   CompanionAnalytics companion = CompanionAnalytics(const []);
+  UserDirectory users = UserDirectory.empty;
   CsvParse<Ride>? rideParse;
   CsvParse<CompanionRequest>? companionParse;
-  String? rideError; // set when ride.csv could not be loaded or parsed
-  String? companionError; // set when companion.csv could not be loaded/parsed
+  String? rideError;
+  String? companionError;
+  String? usersError;
   bool loading = true;
-  String dataSource = 'assets/ride.csv and assets/companion.csv';
 
-  // Ride record filters — set by the search box, filters and charts.
-  Outcome? outcomeFilter; // null = all
-  int? bracFilter; // index into bracRanges
-  DateTime? dayFilter;
+  // Ride record filters — set by the table controls and the charts.
+  Outcome? outcomeFilter;
+  int? bracFilter; // set by tapping the BrAC chart
+  DateTime? dayFilter; // set by tapping the line chart
   bool overLimitOnly = false;
-  String riderFilter = 'all'; // 'all' or a rider id
-  String verificationFilter = 'all'; // 'all', a method, or kNoVerification
+  String riderFilter = 'all';
+  String verificationFilter = 'all';
   String search = '';
   static const kNoVerification = '__none__';
 
   // Companion record filters.
   String companionSearch = '';
   String? companionStatusFilter;
+  DateTime? companionDayFilter;
   int companionPage = 0;
-  int companionSortColumn = 1; // REQUESTED
+  int companionSortColumn = 2; // REQUESTED
   bool companionSortAscending = false; // newest first
   static const companionPageSize = 10;
 
-  // Left panel starts collapsed; the menu button expands it.
   bool sidebarOpen = false;
 
-  // Ride table state. Default order is chronological (oldest first).
+  // Which records the single Records table shows: 0 = ride, 1 = companion.
+  int recordsView = 0;
+
+  // Ride table state.
   int page = 0;
   int sortColumn = 2;
   bool sortAscending = true;
   static const pageSize = 10;
 
+  String? selectedRideKey;
+  String? selectedCompanionKey;
+
   @override
   void initState() {
     super.initState();
+    darkMode.addListener(onThemeChanged);
     loadAssetData();
   }
 
   @override
   void dispose() {
+    darkMode.removeListener(onThemeChanged);
     scrollController.dispose();
-    searchController.dispose();
-    companionSearchController.dispose();
+    tableSearchController.dispose();
     super.dispose();
+  }
+
+  void onThemeChanged() {
+    if (mounted) setState(() {});
   }
 
   // ==========================================================
   // DATA LOADING
   // ==========================================================
 
-  /// Loads the two CSV files registered under flutter/assets in
-  /// pubspec.yaml. Each file is loaded on its own, so one bad file does not
-  /// hide the other.
+  Future<String?> tryLoad(List<String> paths) async {
+    for (final path in paths) {
+      try {
+        return await rootBundle.loadString(path);
+      } catch (_) {
+        // try the next candidate
+      }
+    }
+    return null;
+  }
+
+  /// Loads the CSV assets at runtime. Each file is loaded on its own, so one
+  /// bad file does not hide the others.
   Future<void> loadAssetData() async {
-    String? rideText;
-    String? companionText;
     String? rideLoadError;
     String? companionLoadError;
-    try {
-      rideText = await rootBundle.loadString('assets/ride.csv');
-    } catch (e) {
-      rideLoadError = 'assets/ride.csv could not be loaded: $e';
+    final rideText = await tryLoad(['assets/ride.csv']);
+    if (rideText == null) rideLoadError = 'Ride data could not be loaded.';
+    final companionText = await tryLoad(['assets/companion.csv']);
+    if (companionText == null) {
+      companionLoadError = 'Companion data could not be loaded.';
     }
-    try {
-      companionText = await rootBundle.loadString('assets/companion.csv');
-    } catch (e) {
-      companionLoadError = 'assets/companion.csv could not be loaded: $e';
-    }
+    // users.csv is the source of rider names (the export may carry a
+    // doubled extension, so both spellings are tried).
+    final usersText = await tryLoad([
+      'assets/users.csv',
+      'assets/users.csv.csv',
+    ]);
     if (!mounted) return;
     setState(
       () => applyCsv(
         rideText: rideText,
         companionText: companionText,
+        usersText: usersText,
         rideLoadError: rideLoadError,
         companionLoadError: companionLoadError,
-        source: 'assets',
       ),
     );
   }
 
-  /// Kept as a named refresh action for the top bar.
   void loadBuiltInData() {
     setState(() => loading = true);
     loadAssetData();
   }
 
-  Future<void> importCsv() async {
-    try {
-      final selection = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['csv'],
-        allowMultiple: true,
-      );
-      if (selection.isEmpty) return;
-      String? rideText;
-      String? companionText;
-      for (final file in selection) {
-        final bytes = await file.readAsBytes();
-        final text = utf8.decode(bytes, allowMalformed: true);
-        switch (file.name.toLowerCase()) {
-          case 'ride.csv':
-            rideText = text;
-            break;
-          case 'companion.csv':
-            companionText = text;
-            break;
-        }
-      }
-      if (rideText == null || companionText == null) {
-        throw const FormatException(
-          'Select both ride.csv and companion.csv together.',
-        );
-      }
-      if (!mounted) return;
-      setState(
-        () => applyCsv(
-          rideText: rideText,
-          companionText: companionText,
-          source: 'imported files',
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      // The dashboard keeps showing the data it already had.
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not import the CSV pair: $e')));
-    }
-  }
-
-  /// Parses both CSV texts and resets every filter. Call inside setState.
+  /// Parses the CSV texts and resets every filter. Call inside setState.
   void applyCsv({
     String? rideText,
     String? companionText,
+    String? usersText,
     String? rideLoadError,
     String? companionLoadError,
-    required String source,
   }) {
     rideError = rideLoadError;
     companionError = companionLoadError;
+    usersError = null;
     rideParse = null;
     companionParse = null;
+    users = UserDirectory.empty;
+
+    // Users first: rider names are resolved while the other files are read.
+    if (usersText == null) {
+      usersError =
+          'User names could not be loaded; rider IDs are shown instead.';
+    } else {
+      try {
+        users = UserDirectory.parse(usersText);
+      } on FormatException catch (e) {
+        usersError = '${e.message} Rider IDs are shown instead.';
+      } catch (_) {
+        usersError =
+            'User names could not be read; rider IDs are shown instead.';
+      }
+    }
 
     if (rideText != null) {
       try {
-        rideParse = RideCsv.parse(rideText);
+        rideParse = RideCsv.parse(rideText, users);
       } on FormatException catch (e) {
         rideError = e.message;
       } catch (e) {
-        rideError = 'ride.csv could not be read: $e';
+        rideError = 'Ride data could not be read: $e';
       }
     }
     if (companionText != null) {
       try {
-        companionParse = CompanionRequestCsv.parse(companionText);
+        companionParse = CompanionRequestCsv.parse(companionText, users);
       } on FormatException catch (e) {
         companionError = e.message;
       } catch (e) {
-        companionError = 'companion.csv could not be read: $e';
+        companionError = 'Companion data could not be read: $e';
       }
     }
 
@@ -1044,19 +1136,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       companionParse?.records ?? <CompanionRequest>[],
     );
     clearFilters();
-    companionSearch = '';
-    companionSearchController.clear();
-    companionStatusFilter = null;
-    companionPage = 0;
+    clearCompanionFilters();
     loading = false;
-
-    final rideLabel = rideParse == null
-        ? 'ride.csv (not loaded)'
-        : 'ride.csv (${plural(rideParse!.records.length, 'record')})';
-    final companionLabel = companionParse == null
-        ? 'companion.csv (not loaded)'
-        : 'companion.csv (${plural(companionParse!.records.length, 'record')})';
-    dataSource = '$rideLabel · $companionLabel · $source';
   }
 
   void clearFilters() {
@@ -1068,7 +1149,20 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     verificationFilter = 'all';
     search = '';
     page = 0;
-    searchController.clear();
+    companionSearch = '';
+    companionPage = 0;
+    tableSearchController.clear();
+  }
+
+  /// Resets the companion view. The search text is shared by both views.
+  void clearCompanionFilters() {
+    companionStatusFilter = null;
+    companionDayFilter = null;
+    companionPage = 0;
+    search = '';
+    companionSearch = '';
+    page = 0;
+    tableSearchController.clear();
   }
 
   bool get hasFilters =>
@@ -1081,7 +1175,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       search.isNotEmpty;
 
   bool get hasCompanionFilters =>
-      companionStatusFilter != null || companionSearch.isNotEmpty;
+      companionStatusFilter != null ||
+      companionDayFilter != null ||
+      companionSearch.isNotEmpty;
 
   void scrollToSection(GlobalKey key, {bool closeDrawer = false}) {
     if (closeDrawer) Navigator.of(context).pop();
@@ -1090,7 +1186,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       if (target != null) {
         Scrollable.ensureVisible(
           target,
-          duration: const Duration(milliseconds: 450),
+          duration: const Duration(milliseconds: 350),
           curve: Curves.easeInOutCubic,
           alignment: 0.03,
         );
@@ -1098,158 +1194,333 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     });
   }
 
-  /// Applies a filter coming from a chart. The selection is highlighted
-  /// in place and the Records table shows the matching rows.
+  /// Applies a filter coming from a chart or notification.
   void drillDown(void Function() apply) {
     setState(() {
       clearFilters();
       apply();
+      recordsView = 0;
     });
+    scrollToSection(ridesKey);
   }
 
   // ==========================================================
-  // DATA-QUALITY NOTES
+  // LOAD PROBLEMS (shown only when something is actually wrong)
   // ==========================================================
 
-  List<DataNote> get dataNotes {
-    final notes = <DataNote>[];
-
+  List<String> get loadProblems {
+    final problems = <String>[];
+    if (usersError != null) problems.add(usersError!);
     if (rideError != null) {
-      notes.add(DataNote(rideError!, problem: true));
+      problems.add(rideError!);
     } else if (rideParse != null) {
       final p = rideParse!;
-      if (p.rowsRead == 0) {
-        notes.add(
-          const DataNote(
-            'ride.csv loaded but contains no ride records.',
-            problem: true,
-          ),
-        );
-      }
+      if (p.rowsRead == 0)
+        problems.add('The ride data contains no ride records.');
       if (p.skipped > 0) {
-        notes.add(
-          DataNote(
-            'ride.csv: ${plural(p.skipped, 'row')} skipped (${p.firstSkip}).',
-            problem: true,
-          ),
+        problems.add(
+          'Ride data: ${plural(p.skipped, 'row')} skipped (${p.firstSkip}).',
         );
       }
       if (p.unreadableNumbers > 0) {
-        notes.add(
-          DataNote(
-            'ride.csv: ${plural(p.unreadableNumbers, 'BrAC value')} could not '
-            'be read as a number and were treated as not recorded.',
-            problem: true,
-          ),
+        problems.add(
+          'Ride data: ${plural(p.unreadableNumbers, 'BrAC value')} could not be '
+          'read as a number and shown as not recorded.',
         );
       }
-      if (a.total > 0) {
-        if (a.missingInitial > 0) {
-          notes.add(
-            DataNote(
-              '${a.missingInitial} of ${a.total} ride rows have no initial BrAC; '
-              'they are left out of BrAC figures.',
-              problem: true,
-            ),
-          );
-        }
-        if (a.count(Outcome.unknown) > 0) {
-          notes.add(
-            DataNote(
-              '${a.count(Outcome.unknown)} of ${a.total} ride rows have a '
-              'missing or unrecognised status (shown as Not Recorded).',
-              problem: true,
-            ),
-          );
-        }
-        if (a.missingRider > 0) {
-          notes.add(
-            DataNote(
-              '${a.missingRider} of ${a.total} ride rows have no rider id.',
-              problem: true,
-            ),
-          );
-        }
-        if (a.missingFinal > 0) {
-          notes.add(
-            DataNote(
-              'Final BrAC is not recorded for ${a.missingFinal} of ${a.total} '
-              'ride rows, so no final-reading figures are calculated.',
-            ),
-          );
-        }
-        if (a.missingDevice > 0) {
-          notes.add(
-            DataNote(
-              'device_id is empty for ${a.missingDevice} of ${a.total} ride '
-              'rows (shown as Not recorded).',
-            ),
-          );
-        }
-      }
     }
-
     if (companionError != null) {
-      notes.add(DataNote(companionError!, problem: true));
+      problems.add(companionError!);
     } else if (companionParse != null) {
       final p = companionParse!;
       if (p.rowsRead == 0) {
-        notes.add(
-          const DataNote(
-            'companion.csv loaded but contains no companion requests.',
-            problem: true,
-          ),
-        );
+        problems.add('The companion data contains no companion requests.');
       }
       if (p.skipped > 0) {
-        notes.add(
-          DataNote(
-            'companion.csv: ${plural(p.skipped, 'row')} skipped (${p.firstSkip}).',
-            problem: true,
-          ),
+        problems.add(
+          'Companion data: ${plural(p.skipped, 'row')} skipped (${p.firstSkip}).',
         );
-      }
-      if (p.unreadableNumbers > 0) {
-        notes.add(
-          DataNote(
-            'companion.csv: ${plural(p.unreadableNumbers, 'alcohol value')} '
-            'could not be read as a number.',
-            problem: true,
-          ),
-        );
-      }
-      if (companion.total > 0) {
-        if (companion.missingAlcohol > 0) {
-          notes.add(
-            DataNote(
-              '${companion.missingAlcohol} of ${companion.total} companion '
-              'requests have no alcohol reading.',
-              problem: true,
-            ),
-          );
-        }
-        if (companion.invalidResponses > 0) {
-          notes.add(
-            DataNote(
-              '${companion.invalidResponses} companion requests have a '
-              'responded_at earlier than created_at; they are left out of '
-              'response-time figures.',
-              problem: true,
-            ),
-          );
-        }
-        if (companion.missingAttempt > 0) {
-          notes.add(
-            DataNote(
-              '${companion.missingAttempt} of ${companion.total} companion '
-              'requests have no attempt number.',
-              problem: true,
-            ),
-          );
-        }
       }
     }
-    return notes;
+    return problems;
+  }
+
+  // ==========================================================
+  // NOTIFICATIONS — derived from the loaded records only
+  // ==========================================================
+
+  List<CompanionRequest> get pendingRequests =>
+      companion.requests.where((r) => r.status == 'pending').toList();
+
+  Ride? get latestFailedTest {
+    for (final r in a.rides) {
+      // rides are sorted newest first at parse time
+      if (r.outcome == Outcome.blocked) return r;
+    }
+    return null;
+  }
+
+  /// Items that need attention (counted on the bell).
+  List<AppNotice> get attentionNotices {
+    final list = <AppNotice>[];
+    for (final r in pendingRequests) {
+      list.add(
+        AppNotice(
+          icon: Icons.support_agent_rounded,
+          color: C.indigo,
+          title: 'Companion request pending',
+          detail:
+              '${r.riderName}${r.alcohol == null ? '' : ' · BrAC ${brac(r.alcohol)}'}'
+              ' · ${dateTime(r.createdAt)}',
+          onTap: () => filterCompanionStatus('pending'),
+        ),
+      );
+    }
+    for (final p in loadProblems) {
+      list.add(
+        AppNotice(
+          icon: Icons.error_outline_rounded,
+          color: C.red,
+          title: 'Data issue',
+          detail: p,
+        ),
+      );
+    }
+    return list;
+  }
+
+  /// Informational items (not counted on the bell).
+  List<AppNotice> get activityNotices {
+    final list = <AppNotice>[];
+    final failed = latestFailedTest;
+    if (failed != null) {
+      list.add(
+        AppNotice(
+          icon: Icons.no_drinks_rounded,
+          color: C.red,
+          title: 'Latest failed breath test',
+          detail:
+              '${failed.riderName} · BrAC ${brac(failed.finalReading)}'
+              ' · ${dateTime(failed.started)}',
+          onTap: () => drillDown(() => outcomeFilter = Outcome.blocked),
+        ),
+      );
+    }
+    return list;
+  }
+
+  Widget notificationBell() {
+    final attention = attentionNotices;
+    final activity = activityNotices;
+    final menuWidth = math.max(
+      0.0,
+      math.min(300.0, MediaQuery.sizeOf(context).width - 32),
+    );
+
+    Widget sectionLabel(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10.5,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w600,
+          color: C.gray,
+        ),
+      ),
+    );
+
+    Widget noticeTile(AppNotice n) {
+      return MenuItemButton(
+        onPressed: n.onTap ?? () {},
+        style: ButtonStyle(
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          overlayColor: WidgetStatePropertyAll(C.border.withAlpha(90)),
+        ),
+        child: SizedBox(
+          width: menuWidth,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: n.color.withAlpha(30),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(n.icon, size: 17, color: n.color),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        n.title,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: C.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        n.detail,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.35,
+                          color: C.gray,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final items = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Text(
+          'Notifications',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: C.ink,
+          ),
+        ),
+      ),
+      if (attention.isEmpty && activity.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: SizedBox(
+            width: math.max(0.0, menuWidth - 32),
+            child: Text(
+              'You are all caught up. Nothing needs attention right now.',
+              style: TextStyle(fontSize: 12, color: C.gray),
+            ),
+          ),
+        ),
+      if (attention.isNotEmpty) ...[
+        sectionLabel('NEEDS ATTENTION'),
+        for (final n in attention.take(6)) noticeTile(n),
+        if (attention.length > 6)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              '+${attention.length - 6} more',
+              style: TextStyle(fontSize: 11.5, color: C.gray),
+            ),
+          ),
+      ],
+      if (activity.isNotEmpty) ...[
+        sectionLabel('LATEST ACTIVITY'),
+        for (final n in activity) noticeTile(n),
+      ],
+      const SizedBox(height: 6),
+    ];
+
+    return MenuAnchor(
+      style: menuStyle.copyWith(
+        maximumSize: WidgetStatePropertyAll(Size(menuWidth, 380)),
+        elevation: const WidgetStatePropertyAll(8),
+        shadowColor: WidgetStatePropertyAll(
+          C.dark ? Colors.black : const Color(0x33101217),
+        ),
+      ),
+      menuChildren: items,
+      builder: (context, controller, _) => headerIconButton(
+        icon: Icons.notifications_none_rounded,
+        badge: attention.length,
+        onTap: () {
+          if (controller.isOpen) {
+            controller.close();
+            return;
+          }
+          // Float the popup under the bell with a 16px gap from the screen
+          // edges so it never sticks to the side of the window.
+          final box = context.findRenderObject() as RenderBox;
+          final origin = box.localToGlobal(Offset.zero);
+          final screenW = MediaQuery.sizeOf(context).width;
+          final left = (origin.dx + box.size.width - menuWidth).clamp(
+            16.0,
+            math.max(16.0, screenW - 16 - menuWidth),
+          );
+          controller.open(
+            position: Offset(left - origin.dx, box.size.height + 8),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget headerIconButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    int badge = 0,
+  }) {
+    return Material(
+      color: C.raised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kControlRadius),
+        side: BorderSide(color: C.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        canRequestFocus: false,
+        focusColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        splashFactory: NoSplash.splashFactory,
+        onTap: onTap,
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: 21, color: C.ink2),
+              if (badge > 0)
+                Positioned(
+                  top: 5,
+                  right: 5,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 16),
+                    height: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: C.red,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: C.card, width: 1.5),
+                    ),
+                    child: Text(
+                      badge > 9 ? '9+' : '$badge',
+                      style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // ==========================================================
@@ -1263,7 +1534,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     final rows = a.rides.where((r) {
       if (outcomeFilter != null && r.outcome != outcomeFilter) return false;
       if (dayFilter != null && dayOf(r.started) != dayFilter) return false;
-      if (range != null && (r.initial == null || !range.contains(r.initial!))) {
+      if (range != null &&
+          (r.finalReading == null || !range.contains(r.finalReading!))) {
         return false;
       }
       if (overLimitOnly && !r.overLimit) return false;
@@ -1274,14 +1546,21 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       }
       if (query.isEmpty) return true;
       return [
+        r.id,
         r.rider,
         r.riderName,
+        r.knownName ?? '',
         r.device ?? '',
+        r.status,
+        humanize(r.status),
         r.outcome.label,
         r.result,
         r.endReason ?? '',
         r.verificationMethod ?? '',
-        brac(r.initial),
+        verificationLabel(r.verificationMethod),
+        r.verificationResult ?? '',
+        r.attempt == null ? '' : 'attempt ${r.attempt}',
+        brac(r.finalReading),
         dateTime(r.started),
       ].any((text) => text.toLowerCase().contains(query));
     }).toList();
@@ -1296,18 +1575,19 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     rows.sort((x, y) {
       switch (sortColumn) {
         case 0:
-          return compare(x.rider.isEmpty ? null : x.rider, y.rider.isEmpty ? null : y.rider);
+          return compare(
+            x.rider.isEmpty ? null : x.riderName.toLowerCase(),
+            y.rider.isEmpty ? null : y.riderName.toLowerCase(),
+          );
         case 1:
           return compare(x.device, y.device);
         case 3:
-          return compare(x.initial, y.initial);
-        case 4:
           return compare(x.finalReading, y.finalReading);
-        case 5:
+        case 4:
           return compare(x.attempt, y.attempt);
-        case 6:
+        case 5:
           return compare(x.verificationMethod, y.verificationMethod);
-        case 7:
+        case 6:
           return compare(x.outcome.index, y.outcome.index);
         default:
           return compare(x.started, y.started);
@@ -1326,20 +1606,21 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     return counts.entries.toList()..sort((x, y) => y.value.compareTo(x.value));
   }
 
-  /// Verification methods that occur in the ride data.
+  String riderNameFor(String id) =>
+      users.nameFor(id) ?? (id.isEmpty ? 'Unknown rider' : shortId(id));
+
   List<String> get verificationOptions {
     final methods = <String>{};
-    var hasMissing = false;
+    var hasNone = false;
     for (final r in a.rides) {
       final m = r.verificationMethod;
-      if (m == null) {
-        hasMissing = true;
-      } else {
+      if (m != null)
         methods.add(m);
-      }
+      else
+        hasNone = true;
     }
-    final sorted = methods.toList()..sort();
-    return [...sorted, if (hasMissing) kNoVerification];
+    if (hasNone) methods.add(kNoVerification);
+    return methods.toList()..sort();
   }
 
   // ==========================================================
@@ -1353,12 +1634,20 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           request.status != companionStatusFilter) {
         return false;
       }
+      if (companionDayFilter != null &&
+          dayOf(request.createdAt) != companionDayFilter) {
+        return false;
+      }
       if (query.isEmpty) return true;
       return [
         request.riderId,
+        request.riderName,
+        request.riderKnownName ?? '',
         request.status,
         request.id,
         request.respondedBy ?? '',
+        request.responderName ?? '',
+        request.attempt == null ? '' : 'attempt ${request.attempt}',
         brac(request.alcohol),
         dateTime(request.createdAt),
       ].any((text) => text.toLowerCase().contains(query));
@@ -1366,7 +1655,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
     int compare<T extends Comparable>(T? x, T? y) {
       if (x == null && y == null) return 0;
-      if (x == null) return 1; // empty values always last
+      if (x == null) return 1;
       if (y == null) return -1;
       return companionSortAscending ? x.compareTo(y) : y.compareTo(x);
     }
@@ -1374,17 +1663,23 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     rows.sort((x, y) {
       switch (companionSortColumn) {
         case 0:
-          return compare(x.riderId.isEmpty ? null : x.riderId, y.riderId.isEmpty ? null : y.riderId);
-        case 2:
-          return compare(x.alcohol, y.alcohol);
+          return compare(
+            x.responderName?.toLowerCase(),
+            y.responderName?.toLowerCase(),
+          );
+        case 1:
+          return compare(
+            x.riderId.isEmpty ? null : x.riderName.toLowerCase(),
+            y.riderId.isEmpty ? null : y.riderName.toLowerCase(),
+          );
         case 3:
-          return compare(x.attempt, y.attempt);
+          return compare(x.alcohol, y.alcohol);
         case 4:
-          return compare(x.status, y.status);
+          return compare(x.attempt, y.attempt);
         case 5:
-          return compare(x.responseSeconds, y.responseSeconds);
+          return compare(x.status, y.status);
         case 6:
-          return compare(x.respondedBy, y.respondedBy);
+          return compare(x.responseSeconds, y.responseSeconds);
         default:
           return compare(x.createdAt, y.createdAt);
       }
@@ -1393,7 +1688,226 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   }
 
   // ==========================================================
-  // LAYOUT — same shell as the MotoLock admin web dashboard
+  // SHARED CONTROLS
+  // ==========================================================
+
+  void onSearchChanged(String text) {
+    setState(() {
+      search = text;
+      companionSearch = text;
+      page = 0;
+      companionPage = 0;
+    });
+  }
+
+  void setOutcome(Outcome? o) => setState(() {
+    outcomeFilter = o;
+    page = 0;
+  });
+
+  void setRider(String id) => setState(() {
+    riderFilter = id;
+    page = 0;
+  });
+
+  void setVerification(String m) => setState(() {
+    verificationFilter = m;
+    page = 0;
+  });
+
+  void setCompanionStatus(String? status) => setState(() {
+    companionStatusFilter = status;
+    companionPage = 0;
+  });
+
+  void filterCompanionStatus(String status) {
+    setState(() {
+      companionStatusFilter = status;
+      companionDayFilter = null;
+      companionPage = 0;
+      recordsView = 1;
+    });
+    scrollToSection(ridesKey);
+  }
+
+  MenuStyle get menuStyle => MenuStyle(
+    backgroundColor: WidgetStatePropertyAll(C.card),
+    surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+    maximumSize: const WidgetStatePropertyAll(Size.fromHeight(380)),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: C.border),
+      ),
+    ),
+  );
+
+  Widget menuItem(String label, bool selected, VoidCallback onTap) {
+    return MenuItemButton(
+      onPressed: onTap,
+      trailingIcon: selected
+          ? const Icon(Icons.check_rounded, size: 16, color: C.red)
+          : null,
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          color: selected ? C.red : C.ink2,
+        ),
+      ),
+    );
+  }
+
+  /// Face of every table dropdown: fixed height, radius and type size.
+  Widget controlButton({
+    required String label,
+    String? value,
+    IconData? trailing,
+    bool active = false,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: active ? C.softRed : C.raised,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kControlRadius),
+        side: BorderSide(color: active ? C.red.withAlpha(110) : C.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: kControlHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: C.ink2,
+                ),
+              ),
+              if (value != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: active ? C.redText : C.ink,
+                  ),
+                ),
+              ],
+              if (trailing != null) ...[
+                const SizedBox(width: 6),
+                Icon(trailing, size: 16, color: C.gray),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget menuSelect({
+    required String label,
+    required String valueText,
+    required String selected,
+    required String defaultKey,
+    required List<(String, String)> options,
+    required ValueChanged<String> onSelected,
+  }) {
+    return MenuAnchor(
+      style: menuStyle,
+      menuChildren: [
+        for (final o in options)
+          menuItem(o.$2, o.$1 == selected, () => onSelected(o.$1)),
+      ],
+      builder: (context, controller, _) => controlButton(
+        label: label,
+        value: valueText,
+        trailing: Icons.expand_more_rounded,
+        active: selected != defaultKey,
+        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
+  }
+
+  Widget statusChoice(
+    String label,
+    bool selected,
+    VoidCallback onTap,
+    Color dot,
+  ) {
+    return ChoiceChip(
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => onTap(),
+      avatar: Container(
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : dot,
+          shape: BoxShape.circle,
+        ),
+      ),
+      label: Text(label),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: selected ? Colors.white : C.ink2,
+      ),
+      selectedColor: C.red,
+      backgroundColor: C.card,
+      side: BorderSide(color: selected ? C.red : C.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    );
+  }
+
+  /// Search + filter row of the records table: one row on wide screens,
+  /// stacked on narrow ones.
+  Widget recordsToolbar({
+    required String hint,
+    required List<Widget> controls,
+  }) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final searchField = SearchField(
+          controller: tableSearchController,
+          hint: hint,
+          onChanged: onSearchChanged,
+          onClear: clearSearch,
+        );
+        final group = Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: controls,
+        );
+        if (box.maxWidth < 760) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [searchField, const SizedBox(height: 10), group],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(width: 280, child: searchField),
+            const SizedBox(width: 12),
+            Expanded(child: group),
+          ],
+        );
+      },
+    );
+  }
+
+  // ==========================================================
+  // LAYOUT
   // ==========================================================
 
   @override
@@ -1401,13 +1915,14 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final desktop = constraints.maxWidth >= 1100;
-        final pad = constraints.maxWidth >= 700 ? 36.0 : 16.0;
+        final pad = constraints.maxWidth >= 700 ? 28.0 : 16.0;
 
         return Scaffold(
+          backgroundColor: C.surface,
           drawer: desktop
               ? null
               : Drawer(
-                  backgroundColor: C.white,
+                  backgroundColor: C.card,
                   width: 260,
                   child: SafeArea(child: sidebar(closeDrawer: true)),
                 ),
@@ -1415,7 +1930,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             children: [
               if (desktop)
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
+                  duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
                   width: sidebarOpen ? 260 : 76,
                   child: sidebar(expanded: sidebarOpen),
@@ -1428,11 +1943,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                       child: SingleChildScrollView(
                         controller: scrollController,
                         padding: EdgeInsets.fromLTRB(pad, 28, pad, 64),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1200),
-                            child: content(),
-                          ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: content(),
                         ),
                       ),
                     ),
@@ -1466,15 +1979,13 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   Widget sidebar({bool expanded = true, bool closeDrawer = false}) {
     return Container(
-      decoration: const BoxDecoration(
-        color: C.white,
+      decoration: BoxDecoration(
+        color: C.card,
         border: Border(right: BorderSide(color: C.border)),
       ),
       child: ClipRect(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            // Show labels only once the panel is wide enough, so nothing
-            // overflows while it animates open or closed.
             final wide = expanded && constraints.maxWidth > 200;
             return Padding(
               padding: EdgeInsets.fromLTRB(
@@ -1496,20 +2007,20 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                       logo(32),
                       if (wide) ...[
                         const SizedBox(width: 8),
-                        const Text.rich(
+                        Text.rich(
                           TextSpan(
                             children: [
                               TextSpan(
                                 text: 'Moto',
                                 style: TextStyle(color: C.ink),
                               ),
-                              TextSpan(
+                              const TextSpan(
                                 text: 'Lock',
                                 style: TextStyle(color: C.red),
                               ),
                             ],
                           ),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1541,7 +2052,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                           if (closeDrawer) Navigator.of(context).pop();
                           scrollController.animateTo(
                             0,
-                            duration: const Duration(milliseconds: 450),
+                            duration: const Duration(milliseconds: 350),
                             curve: Curves.easeInOutCubic,
                           );
                         },
@@ -1577,31 +2088,15 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  sidebarLink(
-                    'Ride Analytics',
-                    Icons.two_wheeler_rounded,
-                    ridesKey,
-                    wide: wide,
-                    closeDrawer: closeDrawer,
-                  ),
-                  const SizedBox(height: 4),
-                  sidebarLink(
-                    'Companion Activity',
-                    Icons.people_alt_rounded,
-                    companionKey,
-                    wide: wide,
-                    closeDrawer: closeDrawer,
-                  ),
                   const Spacer(),
-                  const Divider(color: C.border, height: 32),
+                  Divider(color: C.border, height: 32),
                   Row(
                     mainAxisAlignment: wide
                         ? MainAxisAlignment.start
                         : MainAxisAlignment.center,
                     children: [
                       Tooltip(
-                        message: wide ? '' : 'MotoLock Admin',
+                        message: wide ? '' : 'Lee Ji-eun',
                         child: Container(
                           width: 36,
                           height: 36,
@@ -1612,18 +2107,18 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                           child: const Icon(
                             Icons.group_rounded,
                             size: 16,
-                            color: C.white,
+                            color: Colors.white,
                           ),
                         ),
                       ),
                       if (wide) ...[
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'MotoLock Admin',
+                                'Lee Ji-eun',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
@@ -1649,107 +2144,66 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  Widget sidebarLink(
-    String label,
-    IconData icon,
-    GlobalKey target, {
-    required bool wide,
-    required bool closeDrawer,
-  }) {
-    return Tooltip(
-      message: wide ? '' : label,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => scrollToSection(target, closeDrawer: closeDrawer),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: wide ? 12 : 14,
-              vertical: 11,
-            ),
-            child: Row(
-              mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: C.gray),
-                if (wide) ...[
-                  const SizedBox(width: 10),
-                  Text(
-                    label,
-                    style: const TextStyle(fontSize: 13, color: C.ink2),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // ==========================================================
-  // TOP BAR
+  // TOP BAR — date/time on the left, bell + theme toggle on the right
   // ==========================================================
 
   Widget topbar(bool desktop) {
     return Container(
       height: 72,
       padding: EdgeInsets.symmetric(horizontal: desktop ? 24 : 12),
-      decoration: const BoxDecoration(
-        color: C.white,
+      decoration: BoxDecoration(
+        color: C.card,
         border: Border(bottom: BorderSide(color: C.border)),
       ),
-      child: Row(
-        children: [
-          Builder(
-            builder: (ctx) => IconButton(
-              tooltip: desktop && sidebarOpen ? 'Collapse menu' : 'Expand menu',
-              onPressed: () => desktop
-                  ? setState(() => sidebarOpen = !sidebarOpen)
-                  : Scaffold.of(ctx).openDrawer(),
-              icon: const Icon(Icons.menu_rounded, color: C.ink),
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Expanded(child: LiveClock()),
-          IconButton(
-            tooltip: 'Reload CSV assets',
-            onPressed: loadBuiltInData,
-            icon: const Icon(Icons.refresh_rounded, color: C.gray),
-          ),
-          const SizedBox(width: 6),
-          FilledButton.icon(
-            onPressed: importCsv,
-            icon: const Icon(Icons.upload_file_rounded, size: 18),
-            label: Text(desktop ? 'Import CSV Pair' : 'Import'),
-            style: FilledButton.styleFrom(
-              backgroundColor: C.red,
-              foregroundColor: C.white,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final showClock = box.maxWidth >= 560;
+          return Row(
+            children: [
+              Builder(
+                builder: (ctx) => IconButton(
+                  onPressed: () => desktop
+                      ? setState(() => sidebarOpen = !sidebarOpen)
+                      : Scaffold.of(ctx).openDrawer(),
+                  icon: Icon(Icons.menu_rounded, color: C.ink),
+                ),
               ),
-            ),
-          ),
-        ],
+              const SizedBox(width: 8),
+              if (showClock)
+                Expanded(child: LiveClock(dark: C.dark))
+              else
+                const Spacer(),
+              const SizedBox(width: 12),
+              notificationBell(),
+              const SizedBox(width: 10),
+              headerIconButton(
+                icon: C.dark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                onTap: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  setDarkMode(!C.dark);
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }
-
 
   // ==========================================================
   // PAGE CONTENT
   // ==========================================================
 
-  /// Message used where a ride chart or table has nothing to show.
   String get noRideMessage => rideError != null
-      ? 'ride.csv could not be loaded — see the data notes above.'
-      : 'ride.csv contains no ride records.';
+      ? 'Ride data could not be loaded.'
+      : 'There are no ride records.';
 
   String get noCompanionMessage => companionError != null
-      ? 'companion.csv could not be loaded — see the data notes above.'
-      : 'companion.csv contains no companion requests.';
+      ? 'Companion data could not be loaded.'
+      : 'There are no companion requests.';
 
   Widget content() {
     if (loading) {
@@ -1763,30 +2217,19 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       return panel(
         title: 'Unable to load dashboard data',
         subtitle:
-            'Neither CSV could be used. Check that assets/ride.csv and '
-            'assets/companion.csv exist, are listed under flutter > assets in '
-            'pubspec.yaml, and use the expected headers.',
+            'Neither data file could be used. Check that the CSV assets are '
+            'listed under flutter > assets in pubspec.yaml and use the expected headers.',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SelectableText(
               '$rideError\n$companionError',
-              style: const TextStyle(color: C.darkRed, height: 1.5),
+              style: TextStyle(color: C.redText, height: 1.5),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              children: [
-                OutlinedButton(
-                  onPressed: loadBuiltInData,
-                  child: const Text('Reload CSV assets'),
-                ),
-                FilledButton(
-                  onPressed: importCsv,
-                  style: FilledButton.styleFrom(backgroundColor: C.red),
-                  child: const Text('Import CSV pair'),
-                ),
-              ],
+            OutlinedButton(
+              onPressed: loadBuiltInData,
+              child: const Text('Reload data'),
             ),
           ],
         ),
@@ -1798,44 +2241,37 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       children: [
         KeyedSubtree(
           key: overviewKey,
-          child: sectionHeading('Analytics Overview'),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
           child: Text(
-            'Data source: $dataSource. BrAC limit: ${brac(kAlcoholLimit)}.',
-            style: const TextStyle(fontSize: 12, color: C.gray),
+            'Dashboard',
+            style: TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              color: C.ink,
+              letterSpacing: -0.6,
+            ),
           ),
         ),
-        const SizedBox(height: 14),
-        dataQualityPanel(),
-        const SizedBox(height: 18),
-        reveal(0, kpiGrid()),
-        const SizedBox(height: 44),
+        const SizedBox(height: 4),
+        Text(
+          'Monitor MotoLock ride sessions, Final BrAC results and companion requests',
+          style: TextStyle(fontSize: 13.5, color: C.gray),
+        ),
+        const SizedBox(height: 22),
+        loadProblemBanner(),
+        kpiGrid(),
+        const SizedBox(height: 36),
         sectionHeading('Charts & Trends'),
-        const SizedBox(height: 18),
-        reveal(1, chartSection()),
-        const SizedBox(height: 44),
+        const SizedBox(height: 16),
+        chartSection(),
+        const SizedBox(height: 36),
         KeyedSubtree(
           key: ridesKey,
-          child: sectionHeading('Ride Session Records'),
-        ),
-        const SizedBox(height: 18),
-        reveal(2, recordsSection()),
-        const SizedBox(height: 44),
-        KeyedSubtree(
-          key: companionKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              sectionHeading('Companion Safety Activity'),
-              const SizedBox(height: 6),
-              const Text(
-                'Companion retry requests and response timing, calculated from companion.csv.',
-                style: TextStyle(fontSize: 12, color: C.gray),
-              ),
-              const SizedBox(height: 18),
-              companionRecordsSection(),
+              sectionHeading('Records'),
+              const SizedBox(height: 16),
+              recordsPanel(),
             ],
           ),
         ),
@@ -1843,105 +2279,55 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  /// Lists what could not be loaded, was skipped, or is not recorded, so the
-  /// KPIs and charts are never read as "nothing went wrong".
-  Widget dataQualityPanel() {
-    final notes = dataNotes;
-    final hasProblem = notes.any((n) => n.problem);
-    final rideRows = rideParse?.rowsRead;
-    final companionRows = companionParse?.rowsRead;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: hasProblem ? C.softRed : C.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: hasProblem ? C.red.withAlpha(60) : C.border,
+  Widget loadProblemBanner() {
+    final problems = loadProblems;
+    if (problems.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: C.softRed,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: C.red.withAlpha(90)),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                hasProblem
-                    ? Icons.warning_amber_rounded
-                    : Icons.fact_check_outlined,
-                size: 18,
-                color: hasProblem ? C.darkRed : C.gray,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Data quality · rows read: '
-                  'ride.csv ${rideRows ?? 'not loaded'}, '
-                  'companion.csv ${companionRows ?? 'not loaded'}',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: hasProblem ? C.darkRed : C.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (notes.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'No skipped rows or missing values were found by these checks.',
-                style: TextStyle(fontSize: 12, color: C.gray),
-              ),
-            )
-          else
-            for (final note in notes)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.error_outline_rounded, color: C.red, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final text in problems)
                     Padding(
-                      padding: const EdgeInsets.only(top: 6, right: 8),
-                      child: Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: note.problem ? C.red : C.muted,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    Expanded(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Text(
-                        note.text,
+                        text,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
+                          color: C.redText,
                           height: 1.4,
-                          color: note.problem ? C.darkRed : C.ink2,
                         ),
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
-
-  // ==========================================================
-  // SHARED UI PIECES
-  // ==========================================================
 
   Widget sectionHeading(String title) {
     return Row(
       children: [
         Container(
-          width: 5,
-          height: 24,
+          width: 4,
+          height: 22,
           decoration: BoxDecoration(
             color: C.red,
             borderRadius: BorderRadius.circular(4),
@@ -1951,8 +2337,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              fontSize: 21,
+            style: TextStyle(
+              fontSize: 20,
               fontWeight: FontWeight.w700,
               color: C.ink,
               letterSpacing: -0.3,
@@ -1965,76 +2351,50 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   BoxDecoration card() {
     return BoxDecoration(
-      color: C.white,
-      borderRadius: BorderRadius.circular(20),
+      color: C.card,
+      borderRadius: BorderRadius.circular(kCardRadius),
       border: Border.all(color: C.border),
       boxShadow: [
-        BoxShadow(
-          color: C.ink.withAlpha(8),
-          blurRadius: 20,
-          offset: const Offset(0, 8),
-        ),
+        BoxShadow(color: C.shadow, blurRadius: 14, offset: const Offset(0, 4)),
       ],
     );
   }
 
   Widget panel({
     required String title,
-    required String subtitle,
+    String? subtitle,
     required Widget child,
-    String? insight,
+    bool fill = false,
   }) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      width: fill ? null : double.infinity,
+      padding: const EdgeInsets.all(22),
       decoration: card(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 16,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15.5,
               fontWeight: FontWeight.w600,
               color: C.ink,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(fontSize: 12, color: C.gray)),
-          const SizedBox(height: 22),
-          child,
-          if (insight != null) ...[
-            const SizedBox(height: 18),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: C.surface,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.lightbulb_outline_rounded,
-                    size: 16,
-                    color: C.red,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      insight,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: C.ink2,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: C.gray),
             ),
           ],
+          SizedBox(height: subtitle == null ? 16 : 20),
+          child,
+          if (fill) const Spacer(),
         ],
       ),
     );
@@ -2058,7 +2418,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
               ),
             ),
             const SizedBox(width: 7),
-            Text(text, style: const TextStyle(fontSize: 11.5, color: C.ink2)),
+            Text(text, style: TextStyle(fontSize: 11.5, color: C.ink2)),
           ],
         ),
       ),
@@ -2067,56 +2427,63 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   Widget emptyChart(String text) {
     return SizedBox(
-      height: 240,
+      height: kPlotHeight,
       child: Center(
-        child: Text(text, style: const TextStyle(color: C.gray)),
+        child: Text(text, style: TextStyle(color: C.gray)),
       ),
     );
   }
 
-  Widget reveal(int index, Widget child) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 550 + index * 170),
-      curve: Curves.easeOutCubic,
-      child: child,
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(
-          offset: Offset(0, 20 * (1 - value)),
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  Widget responsiveGrid(
+  /// Lays items out in rows of equal-width cells; cells in a row stretch to
+  /// the tallest one so neighbours share top and bottom edges.
+  Widget equalHeightGrid(
     List<Widget> items, {
     required double minItemWidth,
-    double spacing = 18,
+    double spacing = kGap,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
         final columns = math.max(
           1,
           math.min(
             items.length,
-            ((width + spacing) / (minItemWidth + spacing)).floor(),
+            ((constraints.maxWidth + spacing) / (minItemWidth + spacing))
+                .floor(),
           ),
         );
-        final itemWidth = (width - (columns - 1) * spacing) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
+        final rows = <Widget>[];
+        for (var start = 0; start < items.length; start += columns) {
+          final chunk = items.sublist(
+            start,
+            math.min(start + columns, items.length),
+          );
+          final cells = <Widget>[];
+          for (var i = 0; i < columns; i++) {
+            if (i > 0) cells.add(SizedBox(width: spacing));
+            cells.add(
+              Expanded(child: i < chunk.length ? chunk[i] : const SizedBox()),
+            );
+          }
+          rows.add(
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: cells,
+              ),
+            ),
+          );
+        }
+        return Column(
           children: [
-            for (final item in items) SizedBox(width: itemWidth, child: item),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) SizedBox(height: spacing),
+              rows[i],
+            ],
           ],
         );
       },
     );
   }
-
 
   // ==========================================================
   // KPI CARDS — every value is calculated from the loaded CSV rows
@@ -2124,90 +2491,67 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   Widget kpiGrid() {
     final hasRides = a.total > 0;
-    final hasReadings = a.withInitial.isNotEmpty;
     final hasCompanion = companion.total > 0;
-    final peak = a.peakReading;
     final failureRate = a.failureRate;
+    final avgFinal = a.avgFinal;
+    final peak = a.peakReading;
     final avgResponse = companion.averageResponseSeconds;
 
     final rideRange = a.daily.isEmpty
         ? ''
-        : '${longDate(a.daily.first.day)} – ${longDate(a.daily.last.day)}';
+        : '${shortDate(a.daily.first.day)} – ${longDate(a.daily.last.day)}';
 
+    // "N/A" = no data to calculate from; a real zero shows as 0.
     final cards = [
       KpiCard(
         title: 'Total Ride Sessions',
-        value: a.total.toDouble(),
-        format: (v) => hasRides ? v.round().toString() : '—',
+        value: hasRides ? '${a.total}' : 'N/A',
         caption: hasRides
             ? '$rideRange · ${a.riders == 0 ? 'riders not recorded' : plural(a.riders, 'rider')}'
             : noRideMessage,
         icon: Icons.two_wheeler_rounded,
-        featured: true,
+        accent: C.red,
       ),
       KpiCard(
         title: 'Failure Rate',
-        value: failureRate ?? 0,
-        format: (v) => failureRate == null ? '—' : pct(v),
+        value: failureRate == null ? 'N/A' : pct(failureRate),
         caption: failureRate == null
-            ? (hasRides
-                  ? 'No session has a final status yet'
-                  : noRideMessage)
+            ? (hasRides ? 'No session has a final status yet' : noRideMessage)
             : '${a.failures} of ${a.resolved} sessions with a final status failed',
         icon: Icons.error_outline_rounded,
-        accent: C.red,
+        accent: C.amber,
         progress: failureRate == null ? null : failureRate / 100,
       ),
       KpiCard(
-        title: 'Alcohol-Limit Exceedances',
-        value: a.overLimit.toDouble(),
-        format: (v) => hasReadings ? v.round().toString() : '—',
-        caption: !hasReadings
-            ? (hasRides ? 'No BrAC readings recorded' : noRideMessage)
-            : '${pct(a.overLimit / a.withInitial.length * 100)} of '
-                  '${plural(a.withInitial.length, 'reading')} at or above '
-                  '${brac(kAlcoholLimit)}',
-        icon: Icons.no_drinks_rounded,
-        accent: C.darkRed,
-      ),
-      KpiCard(
-        title: 'Average Initial BrAC',
-        value: a.avgInitial ?? 0,
-        format: (v) => a.avgInitial == null ? '—' : v.toStringAsFixed(3),
-        caption: !hasReadings
-            ? (hasRides ? 'No BrAC readings recorded' : noRideMessage)
-            : 'Highest ${brac(peak?.initial)} · limit ${brac(kAlcoholLimit)}',
+        title: 'Average Final BrAC',
+        value: avgFinal == null ? 'N/A' : brac(avgFinal),
+        caption: avgFinal == null
+            ? (hasRides ? 'No session has a Final BrAC reading' : noRideMessage)
+            : '${plural(a.overLimit, 'reading')} at or above ${brac(kAlcoholLimit)}'
+                  '${peak == null ? '' : ' · peak ${brac(peak.finalReading)}'}',
         icon: Icons.air_rounded,
-        accent: C.amber,
+        accent: C.indigo,
       ),
       KpiCard(
         title: 'Companion Requests',
-        value: companion.total.toDouble(),
-        format: (v) => hasCompanion ? v.round().toString() : '—',
+        value: hasCompanion ? '${companion.total}' : 'N/A',
         caption: hasCompanion
             ? companion.statusCounts.entries
-                  .map((e) => '${e.value} ${companionStatusLabel(e.key).toLowerCase()}')
-                  .join(' · ')
+                      .map(
+                        (e) =>
+                            '${e.value} ${companionStatusLabel(e.key).toLowerCase()}',
+                      )
+                      .join(' · ') +
+                  (avgResponse == null
+                      ? ''
+                      : ' · avg reply ${duration(avgResponse)}')
             : noCompanionMessage,
         icon: Icons.support_agent_rounded,
         accent: C.green,
       ),
-      KpiCard(
-        title: 'Avg Companion Response',
-        value: avgResponse ?? 0,
-        format: (v) => avgResponse == null ? '—' : duration(v),
-        caption: !hasCompanion
-            ? noCompanionMessage
-            : avgResponse == null
-            ? 'No request has a valid response time'
-            : '${companion.responseTimes.length} of ${companion.total} requests '
-                  'have a response time',
-        icon: Icons.timer_outlined,
-        accent: C.slate,
-      ),
     ];
 
-    return responsiveGrid(cards, minItemWidth: 300);
+    return equalHeightGrid(cards, minItemWidth: 250);
   }
 
   // ==========================================================
@@ -2215,190 +2559,167 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   // ==========================================================
 
   Widget chartSection() {
-    final trend = panel(
+    // Exactly three charts:
+    //   line - ride sessions over time      (ride data)
+    //   bar  - Final BrAC range comparison  (ride data)
+    //   pie  - companion request outcomes   (companion data)
+    Widget trend({bool fill = false}) => panel(
       title: 'Daily Ride Sessions',
-      subtitle: 'Sessions per day by recorded status (days with at least one record)',
+      subtitle: 'Sessions per day by outcome',
       child: dailyLine(),
-      insight: trendInsight(),
+      fill: fill,
     );
-    final distribution = panel(
-      title: 'BrAC Reading Distribution',
-      subtitle: 'Number of sessions per initial BrAC range',
+    Widget distribution({bool fill = false}) => panel(
+      title: 'Final BrAC Distribution',
+      subtitle: 'Sessions per Final BrAC range',
       child: bracBars(),
-      insight: bracInsight(),
+      fill: fill,
     );
-    final companionOutcomes = panel(
+    Widget outcomes({bool fill = false}) => panel(
       title: 'Companion Request Outcomes',
-      subtitle: 'Share of companion requests by status',
-      child: companionDonut(),
-      insight: companionInsight(),
+      subtitle: 'Share of requests with a final outcome',
+      child: companionPie(),
+      fill: fill,
     );
 
-    return Column(
-      children: [
-        trend,
-        const SizedBox(height: 18),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 860) {
-              return Column(
-                children: [
-                  distribution,
-                  const SizedBox(height: 18),
-                  companionOutcomes,
-                ],
-              );
-            }
-            // No IntrinsicHeight here: the charts use LayoutBuilder, which
-            // cannot report intrinsic sizes.
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 6, child: distribution),
-                const SizedBox(width: 18),
-                Expanded(flex: 5, child: companionOutcomes),
-              ],
-            );
-          },
+    Widget equalRow(List<Widget> panels) {
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < panels.length; i++) ...[
+              if (i > 0) const SizedBox(width: kGap),
+              Expanded(child: panels[i]),
+            ],
+          ],
         ),
-      ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 1100) {
+          return equalRow([
+            trend(fill: true),
+            distribution(fill: true),
+            outcomes(fill: true),
+          ]);
+        }
+        if (constraints.maxWidth >= 720) {
+          return Column(
+            children: [
+              trend(),
+              const SizedBox(height: kGap),
+              equalRow([distribution(fill: true), outcomes(fill: true)]),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            trend(),
+            const SizedBox(height: kGap),
+            distribution(),
+            const SizedBox(height: kGap),
+            outcomes(),
+          ],
+        );
+      },
     );
   }
 
-  // ---------- 1. LINE: daily ride sessions ----------
+  // ---------- PIE: companion request outcomes ----------
 
-  String? trendInsight() {
-    final busiest = a.busiestDay;
-    if (busiest == null) return null;
-    final worst = a.daily.reduce((x, y) => y.failed > x.failed ? y : x);
-    final worstText = worst.failed == 0
-        ? 'None of the loaded sessions has a failed status.'
-        : 'Most failed sessions were on ${shortDate(worst.day)} (${worst.failed}).';
-    return 'Busiest day: ${longDate(busiest.day)} with '
-        '${plural(busiest.total, 'session')}. $worstText';
-  }
+  List<MapEntry<String, int>> get companionOutcomes => companion
+      .statusCounts
+      .entries
+      .where((e) => e.key != 'pending' && e.key != 'unknown')
+      .toList();
 
-  // ---------- 2. BAR: BrAC reading distribution ----------
-
-  String? bracInsight() {
-    if (a.withInitial.isEmpty) return null;
-    final top = a.bracCounts.indexOf(a.bracCounts.reduce(math.max));
-    final missing = a.missingInitial == 0
-        ? ''
-        : ' ${plural(a.missingInitial, 'session')} without a reading '
-              'are not in this chart.';
-    return '${a.overLimit} of ${a.withInitial.length} readings '
-        '(${pct(a.overLimit / a.withInitial.length * 100)}) reached the '
-        '${brac(kAlcoholLimit)} limit. The most common range is '
-        '${bracRanges[top].label} (${a.bracCounts[top]}).$missing';
-  }
-
-  // ---------- 3. DONUT: companion request outcomes ----------
-
-  String? companionInsight() {
-    if (companion.total == 0) return null;
-    final entries = companion.statusCounts.entries.toList();
-    final top = entries.reduce((x, y) => y.value > x.value ? y : x);
-    final pending = companion.count('pending');
-    final pendingText = pending == 0
-        ? ''
-        : ' $pending still pending, so not yet a final outcome.';
-    return 'Most common outcome: ${companionStatusLabel(top.key).toLowerCase()} '
-        '(${top.value} of ${companion.total}, '
-        '${pct(top.value / companion.total * 100)}).$pendingText '
-        'Tap a slice to filter the companion records.';
-  }
-
-  Widget companionDonut() {
+  Widget companionPie() {
     if (companion.total == 0) return emptyChart(noCompanionMessage);
-    final entries = companion.statusCounts.entries.toList();
-    final used = companion.count('used');
+    final outcomes = companionOutcomes;
+    final resolved = outcomes.fold<int>(0, (sum, e) => sum + e.value);
+    if (resolved == 0)
+      return emptyChart('No companion request has a final outcome yet.');
 
     return Column(
       children: [
         SizedBox(
-          height: 230,
+          height: kPlotHeight,
           child: Stack(
             alignment: Alignment.center,
             children: [
               PieChart(
                 PieChartData(
-                  startDegreeOffset: -90,
-                  centerSpaceRadius: 66,
-                  sectionsSpace: 2,
+                  sectionsSpace: 3,
+                  centerSpaceRadius: 54,
+                  borderData: FlBorderData(show: false),
                   pieTouchData: PieTouchData(
                     touchCallback: (event, response) {
                       if (event is! FlTapUpEvent) return;
                       final i = response?.touchedSection?.touchedSectionIndex;
-                      if (i == null || i < 0 || i >= entries.length) return;
-                      setState(() {
-                        companionStatusFilter = entries[i].key;
-                        companionPage = 0;
-                      });
+                      if (i == null || i < 0 || i >= outcomes.length) return;
+                      filterCompanionStatus(outcomes[i].key);
                     },
                   ),
                   sections: [
-                    for (final e in entries)
+                    for (final e in outcomes)
                       PieChartSectionData(
                         value: e.value.toDouble(),
-                        color: companionStatusColor(e.key),
-                        radius: companionStatusFilter == e.key ? 40 : 32,
-                        title: e.value / companion.total * 100 >= 6
-                            ? pct(e.value / companion.total * 100)
-                                  .replaceFirst('.0', '')
+                        color:
+                            companionStatusFilter == null ||
+                                companionStatusFilter == e.key
+                            ? companionStatusColor(e.key)
+                            : companionStatusColor(e.key).withAlpha(70),
+                        radius: 40,
+                        title: e.value / resolved >= 0.08
+                            ? pct(e.value / resolved * 100)
                             : '',
                         titleStyle: const TextStyle(
                           fontFamily: kFont,
-                          color: C.white,
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
+                          color: Colors.white,
                         ),
-                        borderSide: const BorderSide(color: C.white, width: 1),
                       ),
                   ],
                 ),
-                duration: const Duration(milliseconds: 700),
+                duration: const Duration(milliseconds: 500),
                 curve: Curves.easeInOutCubic,
               ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    pct(used / companion.total * 100),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                      color: C.ink,
+              IgnorePointer(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$resolved',
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        color: C.ink,
+                      ),
                     ),
-                  ),
-                  const Text(
-                    'USED',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: C.gray,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.w500,
+                    Text(
+                      'requests',
+                      style: TextStyle(fontSize: 11, color: C.gray),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Wrap(
-          spacing: 10,
-          runSpacing: 6,
+          spacing: 14,
           alignment: WrapAlignment.center,
           children: [
-            for (final e in entries)
+            for (final e in outcomes)
               legendItem(
-                '${companionStatusLabel(e.key)}  ${e.value}',
+                '${companionStatusLabel(e.key)}  ${e.value} · '
+                '${pct(e.value / resolved * 100)}',
                 companionStatusColor(e.key),
-                onTap: () => setState(() {
-                  companionStatusFilter = e.key;
-                  companionPage = 0;
-                }),
+                onTap: () => filterCompanionStatus(e.key),
               ),
           ],
         ),
@@ -2406,10 +2727,21 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  // ---------- BAR: BrAC reading distribution ----------
+  // ---------- BAR: Final BrAC distribution ----------
+
+  String bracAxisLabel(int i) {
+    final parts = bracRanges[i].label.split('–');
+    return parts.length == 2
+        ? '${parts[0]}–\n${parts[1]}'
+        : bracRanges[i].label;
+  }
 
   Widget bracBars() {
-    if (a.withInitial.isEmpty) return emptyChart(a.total == 0 ? noRideMessage : 'No session has a BrAC reading.');
+    if (a.withFinal.isEmpty) {
+      return emptyChart(
+        a.total == 0 ? noRideMessage : 'No session has a Final BrAC reading.',
+      );
+    }
     final counts = a.bracCounts;
     final peak = counts.reduce(math.max);
     final step = math.max(1, (peak / 4).ceil());
@@ -2422,130 +2754,122 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
     return Column(
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final barWidth = math.min(
-              42.0,
-              constraints.maxWidth / counts.length * 0.5,
-            );
-            return SizedBox(
-              height: 250,
-              child: BarChart(
-                BarChartData(
-                  minY: 0,
-                  maxY: maxY,
-                  alignment: BarChartAlignment.spaceAround,
-                  borderData: FlBorderData(show: false),
-                  gridData: FlGridData(
-                    drawVerticalLine: false,
-                    horizontalInterval: step.toDouble(),
-                    getDrawingHorizontalLine: (_) =>
-                        const FlLine(color: C.border, strokeWidth: 1),
-                  ),
-                  barTouchData: BarTouchData(
-                    touchTooltipData: BarTouchTooltipData(
-                      getTooltipColor: (_) => C.ink,
-                      tooltipBorderRadius: BorderRadius.circular(8),
-                      getTooltipItem: (group, _, rod, _) => BarTooltipItem(
-                        'BrAC ${bracRanges[group.x].label}\n',
-                        const TextStyle(
+        SizedBox(
+          height: kPlotHeight,
+          child: BarChart(
+            BarChartData(
+              minY: 0,
+              maxY: maxY,
+              alignment: BarChartAlignment.spaceAround,
+              borderData: FlBorderData(show: false),
+              gridData: FlGridData(
+                drawVerticalLine: false,
+                horizontalInterval: step.toDouble(),
+                getDrawingHorizontalLine: (_) =>
+                    FlLine(color: C.border, strokeWidth: 1),
+              ),
+              barTouchData: BarTouchData(
+                touchTooltipData: BarTouchTooltipData(
+                  getTooltipColor: (_) => C.tip,
+                  tooltipBorderRadius: BorderRadius.circular(8),
+                  getTooltipItem: (group, _, rod, _) => BarTooltipItem(
+                    'BrAC ${bracRanges[group.x].label}\n',
+                    const TextStyle(
+                      fontFamily: kFont,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: plural(rod.toY.toInt(), 'session'),
+                        style: const TextStyle(
                           fontFamily: kFont,
-                          color: C.white,
-                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFB0B5C1),
+                          fontWeight: FontWeight.w500,
                           fontSize: 11,
                         ),
-                        children: [
-                          TextSpan(
-                            text: plural(rod.toY.toInt(), 'session'),
-                            style: const TextStyle(
-                              fontFamily: kFont,
-                              color: C.muted,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
                       ),
+                    ],
+                  ),
+                ),
+                touchCallback: (event, response) {
+                  if (event is! FlTapUpEvent) return;
+                  final i = response?.spot?.touchedBarGroupIndex;
+                  if (i == null || i < 0 || i >= counts.length) return;
+                  drillDown(() => bracFilter = i);
+                },
+              ),
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(),
+                rightTitles: const AxisTitles(),
+                leftTitles: AxisTitles(
+                  axisNameSize: 22,
+                  axisNameWidget: Text(
+                    'Sessions',
+                    style: TextStyle(fontSize: 10.5, color: C.gray),
+                  ),
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 30,
+                    interval: step.toDouble(),
+                    getTitlesWidget: (v, _) => Text(
+                      v.toInt().toString(),
+                      style: TextStyle(fontSize: 10, color: C.gray),
                     ),
-                    touchCallback: (event, response) {
-                      if (event is! FlTapUpEvent) return;
-                      final i = response?.spot?.touchedBarGroupIndex;
-                      if (i == null || i < 0 || i >= counts.length) return;
-                      drillDown(() => bracFilter = i);
+                  ),
+                ),
+                bottomTitles: AxisTitles(
+                  axisNameSize: 22,
+                  axisNameWidget: Text(
+                    'Final BrAC range',
+                    style: TextStyle(fontSize: 10.5, color: C.gray),
+                  ),
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 44,
+                    getTitlesWidget: (v, _) {
+                      final i = v.toInt();
+                      if (i < 0 || i >= counts.length)
+                        return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          bracAxisLabel(i),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: bracFilter == i ? C.red : C.gray,
+                            fontWeight: bracFilter == i
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      );
                     },
                   ),
-                  titlesData: FlTitlesData(
-                    topTitles: const AxisTitles(),
-                    rightTitles: const AxisTitles(),
-                    leftTitles: AxisTitles(
-                      axisNameSize: 22,
-                      axisNameWidget: const Text(
-                        'Sessions',
-                        style: TextStyle(fontSize: 10.5, color: C.gray),
-                      ),
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 30,
-                        interval: step.toDouble(),
-                        getTitlesWidget: (v, _) => Text(
-                          v.toInt().toString(),
-                          style: const TextStyle(fontSize: 10, color: C.gray),
+                ),
+              ),
+              barGroups: [
+                for (int i = 0; i < counts.length; i++)
+                  BarChartGroupData(
+                    x: i,
+                    barRods: [
+                      BarChartRodData(
+                        toY: counts[i].toDouble(),
+                        width: 28,
+                        color: colorFor(i),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(5),
                         ),
                       ),
-                    ),
-                    bottomTitles: AxisTitles(
-                      axisNameSize: 22,
-                      axisNameWidget: const Text(
-                        'Initial BrAC range',
-                        style: TextStyle(fontSize: 10.5, color: C.gray),
-                      ),
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 30,
-                        getTitlesWidget: (v, _) {
-                          final i = v.toInt();
-                          if (i < 0 || i >= counts.length) {
-                            return const SizedBox.shrink();
-                          }
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              bracRanges[i].label,
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: bracFilter == i ? C.red : C.gray,
-                                fontWeight: bracFilter == i
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                    ],
                   ),
-                  barGroups: [
-                    for (int i = 0; i < counts.length; i++)
-                      BarChartGroupData(
-                        x: i,
-                        barRods: [
-                          BarChartRodData(
-                            toY: counts[i].toDouble(),
-                            width: barWidth,
-                            color: colorFor(i),
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(4),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-                duration: const Duration(milliseconds: 700),
-                curve: Curves.easeInOutCubic,
-              ),
-            );
-          },
+              ],
+            ),
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeInOutCubic,
+          ),
         ),
         const SizedBox(height: 14),
         Wrap(
@@ -2566,7 +2890,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     final days = a.daily;
     if (days.isEmpty) return emptyChart(noRideMessage);
 
-    // Only the statuses that occur in the data get a line and legend entry.
+    // Only the outcomes that occur in the data get a line and legend entry.
     final present = Outcome.values.where((o) => a.count(o) > 0).toList();
 
     final peak = days.fold<int>(
@@ -2574,7 +2898,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       (m, d) => math.max(m, present.map(d.count).reduce(math.max)),
     );
     final step = math.max(1, (peak / 4).ceil());
-    final labelStep = math.max(1, (days.length / 7).ceil());
+    final labelStep = math.max(1, (days.length / 5).ceil());
     final selected = dayFilter == null
         ? -1
         : days.indexWhere((d) => d.day == dayFilter);
@@ -2596,16 +2920,12 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             radius: spot.x == selected ? 6 : 3.5,
             color: o.color,
             strokeWidth: 2,
-            strokeColor: C.white,
+            strokeColor: C.card,
           ),
         ),
         belowBarData: BarAreaData(
           show: o == Outcome.unlocked,
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [o.color.withAlpha(40), o.color.withAlpha(0)],
-          ),
+          color: o.color.withAlpha(24),
         ),
       );
     }
@@ -2613,7 +2933,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     return Column(
       children: [
         SizedBox(
-          height: 270,
+          height: kPlotHeight,
           child: LineChart(
             LineChartData(
               minX: 0,
@@ -2625,7 +2945,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                 drawVerticalLine: false,
                 horizontalInterval: step.toDouble(),
                 getDrawingHorizontalLine: (_) =>
-                    const FlLine(color: C.border, strokeWidth: 1),
+                    FlLine(color: C.border, strokeWidth: 1),
               ),
               extraLinesData: ExtraLinesData(
                 verticalLines: [
@@ -2643,7 +2963,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                 rightTitles: const AxisTitles(),
                 leftTitles: AxisTitles(
                   axisNameSize: 22,
-                  axisNameWidget: const Text(
+                  axisNameWidget: Text(
                     'Sessions',
                     style: TextStyle(fontSize: 10.5, color: C.gray),
                   ),
@@ -2653,13 +2973,13 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                     reservedSize: 30,
                     getTitlesWidget: (v, _) => Text(
                       v.toInt().toString(),
-                      style: const TextStyle(fontSize: 10, color: C.gray),
+                      style: TextStyle(fontSize: 10, color: C.gray),
                     ),
                   ),
                 ),
                 bottomTitles: AxisTitles(
                   axisNameSize: 22,
-                  axisNameWidget: const Text(
+                  axisNameWidget: Text(
                     'Date',
                     style: TextStyle(fontSize: 10.5, color: C.gray),
                   ),
@@ -2669,8 +2989,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                     reservedSize: 30,
                     getTitlesWidget: (v, _) {
                       final i = v.toInt();
-                      // Label every labelStep-th day, plus the last day
-                      // when it is far enough from the previous label.
                       final lastDay =
                           i == days.length - 1 &&
                           i % labelStep >= labelStep / 2;
@@ -2684,7 +3002,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
                           shortDate(days[i].day),
-                          style: const TextStyle(fontSize: 10, color: C.gray),
+                          style: TextStyle(fontSize: 10, color: C.gray),
                         ),
                       );
                     },
@@ -2695,19 +3013,19 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                 getTouchedSpotIndicator: (bar, indexes) => [
                   for (final _ in indexes)
                     TouchedSpotIndicatorData(
-                      const FlLine(color: C.border, strokeWidth: 1.5),
+                      FlLine(color: C.border, strokeWidth: 1.5),
                       FlDotData(
                         getDotPainter: (_, _, bar, _) => FlDotCirclePainter(
                           radius: 5,
                           color: bar.color ?? C.ink,
                           strokeWidth: 2,
-                          strokeColor: C.white,
+                          strokeColor: C.card,
                         ),
                       ),
                     ),
                 ],
                 touchTooltipData: LineTouchTooltipData(
-                  getTooltipColor: (_) => C.ink,
+                  getTooltipColor: (_) => C.tip,
                   tooltipBorderRadius: BorderRadius.circular(8),
                   fitInsideHorizontally: true,
                   fitInsideVertically: true,
@@ -2718,7 +3036,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                         '${present[s.barIndex].label}: ${s.y.toInt()}',
                         TextStyle(
                           fontFamily: kFont,
-                          color: s.barIndex == 0 ? C.white : C.muted,
+                          color: s.barIndex == 0
+                              ? Colors.white
+                              : const Color(0xFFB0B5C1),
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                         ),
@@ -2733,10 +3053,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                   drillDown(() => dayFilter = d.day);
                 },
               ),
-              // Order matches `present` so barIndex maps to an outcome.
               lineBarsData: [for (final o in present) series(o)],
             ),
-            duration: const Duration(milliseconds: 700),
+            duration: const Duration(milliseconds: 500),
             curve: Curves.easeInOutCubic,
           ),
         ),
@@ -2757,83 +3076,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   // RECORDS — shared controls
   // ==========================================================
 
-  Widget searchBox({
-    required TextEditingController controller,
-    required String hint,
-    required String value,
-    required ValueChanged<String> onChanged,
-    required VoidCallback onClear,
-  }) {
-    OutlineInputBorder border(Color color, [double width = 1]) =>
-        OutlineInputBorder(
-          borderSide: BorderSide(color: color, width: width),
-          borderRadius: BorderRadius.circular(12),
-        );
-    return SizedBox(
-      width: 300,
-      child: TextField(
-        controller: controller,
-        onChanged: onChanged,
-        style: const TextStyle(fontSize: 13),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(fontSize: 13, color: C.gray),
-          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-          suffixIcon: value.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: onClear,
-                ),
-          isDense: true,
-          filled: true,
-          fillColor: C.surface,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-          border: border(C.border),
-          enabledBorder: border(C.border),
-          focusedBorder: border(C.red, 1.4),
-        ),
-      ),
-    );
-  }
-
-  Widget dropdownFilter({
-    required String value,
-    required List<(String, String)> options,
-    required ValueChanged<String> onChanged,
-  }) {
-    final selected = options.any((o) => o.$1 == value) ? value : options.first.$1;
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: C.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: C.border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: selected,
-          icon: const Icon(Icons.expand_more_rounded, size: 18),
-          borderRadius: BorderRadius.circular(12),
-          style: const TextStyle(
-            fontSize: 12.5,
-            color: C.ink,
-            fontFamily: kFont,
-          ),
-          items: [
-            for (final o in options)
-              DropdownMenuItem<String>(value: o.$1, child: Text(o.$2)),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
-      ),
-    );
-  }
-
   Widget noRowsBox(IconData icon, String message, {double height = 170}) {
     return Container(
       height: height,
@@ -2841,7 +3083,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: C.surface,
+        color: C.raised,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -2852,7 +3094,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: C.gray),
+            style: TextStyle(color: C.gray),
           ),
         ],
       ),
@@ -2865,48 +3107,296 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     required String summary,
     required ValueChanged<int> onPage,
   }) {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
+    final first = math.max(0, math.min(current - 2, pages - 5));
+    final last = math.min(pages, first + 5);
+
+    final info = Text(summary, style: TextStyle(fontSize: 12, color: C.gray));
+    final controls = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 12,
-      runSpacing: 12,
       children: [
-        Text(summary, style: const TextStyle(fontSize: 12, color: C.gray)),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            pageButton(
-              Icons.first_page_rounded,
-              current > 0 ? () => onPage(0) : null,
-            ),
-            const SizedBox(width: 6),
-            pageButton(
-              Icons.chevron_left_rounded,
-              current > 0 ? () => onPage(current - 1) : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(
-                'Page ${current + 1} of $pages',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            pageButton(
-              Icons.chevron_right_rounded,
-              current < pages - 1 ? () => onPage(current + 1) : null,
-            ),
-            const SizedBox(width: 6),
-            pageButton(
-              Icons.last_page_rounded,
-              current < pages - 1 ? () => onPage(pages - 1) : null,
-            ),
-          ],
+        pageButton(
+          Icons.chevron_left_rounded,
+          current > 0 ? () => onPage(current - 1) : null,
+        ),
+        for (var p = first; p < last; p++)
+          pageNumber(p + 1, p == current, () => onPage(p)),
+        pageButton(
+          Icons.chevron_right_rounded,
+          current < pages - 1 ? () => onPage(current + 1) : null,
         ),
       ],
     );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 560) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              info,
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerRight, child: controls),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: info),
+            const SizedBox(width: 24),
+            controls,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget pageNumber(int number, bool selected, VoidCallback onTap) {
+    return Material(
+      color: selected ? C.red : C.card,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: selected ? null : Border.all(color: C.border),
+          ),
+          child: Text(
+            '$number',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : C.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget pageButton(IconData icon, VoidCallback? onPressed) {
+    final enabled = onPressed != null;
+    return Material(
+      color: C.card,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: C.border),
+          ),
+          child: Icon(icon, color: enabled ? C.ink : C.muted),
+        ),
+      ),
+    );
+  }
+
+  void clearSearch() {
+    setState(() {
+      tableSearchController.clear();
+      search = '';
+      companionSearch = '';
+      page = 0;
+      companionPage = 0;
+    });
+  }
+
+  // ==========================================================
+  // RECORDS — one table, two views (ride / companion)
+  // ==========================================================
+
+  Widget recordsPanel() {
+    final isRide = recordsView == 0;
+
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          isRide ? 'Ride Records' : 'Companion Records',
+          style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            color: C.ink,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          isRide
+              ? 'Ride sessions, breath test results and rider verification'
+              : 'Companion retry requests and how they were answered',
+          style: TextStyle(fontSize: 12, color: C.gray),
+        ),
+      ],
+    );
+
+    final switcher = SegmentedButton<int>(
+      showSelectedIcon: false,
+      segments: [
+        ButtonSegment(
+          value: 0,
+          icon: const Icon(Icons.two_wheeler_rounded, size: 16),
+          label: Text('Ride (${a.total})'),
+        ),
+        ButtonSegment(
+          value: 1,
+          icon: const Icon(Icons.support_agent_rounded, size: 16),
+          label: Text('Companion (${companion.total})'),
+        ),
+      ],
+      selected: {recordsView},
+      onSelectionChanged: (selection) =>
+          setState(() => recordsView = selection.first),
+      style: SegmentedButton.styleFrom(
+        foregroundColor: C.ink2,
+        backgroundColor: C.card,
+        selectedForegroundColor: Colors.white,
+        selectedBackgroundColor: C.red,
+        side: BorderSide(color: C.border),
+      ),
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, box) {
+              if (box.maxWidth < 560) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, const SizedBox(height: 12), switcher],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: title),
+                  const SizedBox(width: 16),
+                  switcher,
+                ],
+              );
+            },
+          ),
+          if (search.isNotEmpty ||
+              (isRide && bracFilter != null) ||
+              (isRide && dayFilter != null)) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (search.isNotEmpty)
+                  activeFilter('Search: "$search"', () {
+                    tableSearchController.clear();
+                    search = '';
+                    companionSearch = '';
+                  }),
+                if (isRide && bracFilter != null)
+                  activeFilter(
+                    'Final BrAC ${bracRanges[bracFilter!].label}',
+                    () => bracFilter = null,
+                  ),
+                if (isRide && dayFilter != null)
+                  activeFilter(longDate(dayFilter!), () => dayFilter = null),
+              ],
+            ),
+          ],
+          const SizedBox(height: 18),
+          isRide ? recordsSection() : companionRecordsSection(),
+        ],
+      ),
+    );
+  }
+
+  Widget activeFilter(String label, VoidCallback onRemove) {
+    return InputChip(
+      label: Text(label),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        color: C.redText,
+        fontWeight: FontWeight.w500,
+      ),
+      backgroundColor: C.softRed,
+      side: BorderSide(color: C.red.withAlpha(50)),
+      deleteIconColor: C.redText,
+      onDeleted: () => setState(() {
+        onRemove();
+        page = 0;
+      }),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    );
+  }
+
+  // ---------- shared table styling ----------
+
+  TextStyle get headerStyle => TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    color: C.gray,
+    letterSpacing: 0.6,
+  );
+  TextStyle get cellStyle => TextStyle(fontSize: 12.5, color: C.ink);
+  TextStyle get missingStyle => TextStyle(fontSize: 12.5, color: C.gray);
+
+  double spreadSpacing(double width) =>
+      width <= 1000 ? 22 : math.min(60, 22 + (width - 1000) / 8);
+
+  /// Rider cell: name first, the id underneath so the record stays traceable.
+  Widget riderCell(String primary, String? secondary, String tooltip) {
+    return Tooltip(
+      message: tooltip,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(primary, style: cellStyle.copyWith(fontWeight: FontWeight.w600)),
+          if (secondary != null)
+            Text(secondary, style: TextStyle(fontSize: 11, color: C.gray)),
+        ],
+      ),
+    );
+  }
+
+  Widget tableShell(Widget Function(double width) table) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: C.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: table(constraints.maxWidth),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color? rowColor(Set<WidgetState> states, {bool failure = false}) {
+    if (states.contains(WidgetState.selected))
+      return C.red.withAlpha(C.dark ? 46 : 26);
+    if (states.contains(WidgetState.hovered)) return C.raised;
+    return failure ? C.softRed.withAlpha(C.dark ? 120 : 110) : null;
   }
 
   // ==========================================================
@@ -2915,10 +3405,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   Widget recordsSection() {
     if (a.total == 0) {
-      return Container(
+      return SizedBox(
         width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: card(),
         child: noRowsBox(Icons.inbox_outlined, noRideMessage, height: 140),
       );
     }
@@ -2930,140 +3418,68 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     final first = rows.isEmpty ? 0 : current * pageSize + 1;
     final last = current * pageSize + visible.length;
 
-    final riders = riderOptions;
     final riderItems = <(String, String)>[
       ('all', 'All riders'),
-      for (final r in riders)
-        (
-          r.key,
-          '${shortId(r.key)}'
-              '${RideCsv.nameForId(r.key) == null ? '' : ' · ${RideCsv.nameForId(r.key)}'}'
-              ' (${r.value})',
-        ),
+      for (final r in riderOptions)
+        (r.key, '${riderNameFor(r.key)} (${r.value})'),
     ];
     final verificationItems = <(String, String)>[
       ('all', 'All verification'),
       for (final m in verificationOptions)
-        (
-          m,
-          m == kNoVerification ? 'Verification: $kNotRecorded' : 'Verification: ${capitalize(m)}',
-        ),
+        (m, m == kNoVerification ? 'None' : capitalize(m)),
     ];
 
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ---- search + dropdown filters ----
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              searchBox(
-                controller: searchController,
-                hint: 'Search rider ID, device, status, date…',
-                value: search,
-                onChanged: (text) => setState(() {
-                  search = text;
-                  page = 0;
-                }),
-                onClear: () => setState(() {
-                  searchController.clear();
-                  search = '';
-                  page = 0;
-                }),
-              ),
-              dropdownFilter(
-                value: riderFilter,
+          recordsToolbar(
+            hint: 'Search rider, device, status or date…',
+            controls: [
+              menuSelect(
+                label: 'Rider',
+                valueText: riderFilter == 'all'
+                    ? 'All'
+                    : riderNameFor(riderFilter),
+                selected: riderFilter,
+                defaultKey: 'all',
                 options: riderItems,
-                onChanged: (v) => setState(() {
-                  riderFilter = v;
-                  page = 0;
-                }),
+                onSelected: setRider,
               ),
-              dropdownFilter(
-                value: verificationFilter,
+              menuSelect(
+                label: 'Verification',
+                valueText: verificationFilter == 'all'
+                    ? 'All'
+                    : verificationFilter == kNoVerification
+                    ? 'None'
+                    : capitalize(verificationFilter),
+                selected: verificationFilter,
+                defaultKey: 'all',
                 options: verificationItems,
-                onChanged: (v) => setState(() {
-                  verificationFilter = v;
-                  page = 0;
-                }),
+                onSelected: setVerification,
               ),
-              FilterChip(
-                selected: overLimitOnly,
-                showCheckmark: false,
-                onSelected: (v) => setState(() {
-                  overLimitOnly = v;
-                  page = 0;
-                }),
-                avatar: Icon(
-                  Icons.no_drinks_rounded,
-                  size: 15,
-                  color: overLimitOnly ? C.white : C.red,
-                ),
-                label: Text('BrAC ≥ ${brac(kAlcoholLimit)} only'),
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: overLimitOnly ? C.white : C.ink2,
-                ),
-                selectedColor: C.red,
-                backgroundColor: C.white,
-                side: BorderSide(color: overLimitOnly ? C.red : C.border),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // ---- status filter ----
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
               outcomeChoice(null, 'All', a.total, C.ink),
               for (final o in Outcome.values.where((o) => a.count(o) > 0))
                 outcomeChoice(o, o.label, a.count(o), o.color),
-              if (hasFilters)
-                TextButton.icon(
+            ],
+          ),
+          if (hasFilters) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
                   onPressed: () => setState(clearFilters),
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
                   label: const Text('Clear filters'),
                   style: TextButton.styleFrom(foregroundColor: C.red),
                 ),
-            ],
-          ),
-
-          // ---- filters coming from the charts ----
-          if (bracFilter != null || dayFilter != null) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (bracFilter != null)
-                  activeFilter(
-                    'BrAC ${bracRanges[bracFilter!].label}',
-                    () => setState(() => bracFilter = null),
-                  ),
-                if (dayFilter != null)
-                  activeFilter(
-                    longDate(dayFilter!),
-                    () => setState(() => dayFilter = null),
-                  ),
-              ],
+              ),
             ),
           ],
-          const SizedBox(height: 18),
-
-          // ---- table ----
+          const SizedBox(height: 16),
           if (visible.isEmpty)
             noRowsBox(
               Icons.search_off_rounded,
@@ -3071,9 +3487,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             )
           else
             recordsTable(visible),
-          const SizedBox(height: 18),
-
-          // ---- pagination ----
+          const SizedBox(height: 14),
           pager(
             current: current,
             pages: totalPages,
@@ -3088,20 +3502,20 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  Widget recordsTable(List<Ride> visible) {
-    const header = TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      color: C.gray,
-      letterSpacing: 0.6,
+  Widget outcomeChoice(Outcome? value, String label, int count, Color dot) {
+    return statusChoice(
+      '$label  $count',
+      outcomeFilter == value,
+      () => setOutcome(value),
+      dot,
     );
-    const cell = TextStyle(fontSize: 12.5, color: C.ink);
-    const missing = TextStyle(fontSize: 12.5, color: C.gray);
+  }
 
+  Widget recordsTable(List<Ride> visible) {
     DataColumn column(String label, {bool numeric = false}) {
       return DataColumn(
         numeric: numeric,
-        label: Text(label, style: header),
+        label: Text(label, style: headerStyle),
         onSort: (index, ascending) => setState(() {
           sortColumn = index;
           sortAscending = ascending;
@@ -3115,133 +3529,120 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       return Text(
         v == null ? kNotRecorded : brac(v),
         style: v == null
-            ? missing
+            ? missingStyle
             : TextStyle(
                 fontSize: 12.5,
-                color: high ? C.red : C.ink,
+                color: high ? C.redText : C.ink,
                 fontWeight: high ? FontWeight.w600 : FontWeight.w400,
               ),
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: C.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: DataTable(
-                sortColumnIndex: sortColumn,
-                sortAscending: sortAscending,
-                headingRowColor: WidgetStateProperty.all(C.surface),
-                headingRowHeight: 46,
-                dataRowMinHeight: 54,
-                dataRowMaxHeight: 54,
-                horizontalMargin: 18,
-                columnSpacing: 24,
-                dividerThickness: 0.6,
-                columns: [
-                  column('RIDER ID'),
-                  column('DEVICE'),
-                  column('DATE & TIME'),
-                  column('INITIAL BrAC', numeric: true),
-                  column('FINAL BrAC', numeric: true),
-                  column('ATTEMPT'),
-                  column('VERIFICATION'),
-                  column('OUTCOME'),
-                ],
-                rows: [
-                  for (final r in visible)
-                    DataRow(
-                      color: WidgetStateProperty.resolveWith((states) {
-                        if (states.contains(WidgetState.hovered)) {
-                          return C.surface;
-                        }
-                        return r.outcome.isFailure
-                            ? C.softRed.withAlpha(110)
-                            : null;
-                      }),
-                      cells: [
-                        DataCell(
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Tooltip(
-                                message: r.rider.isEmpty ? '' : r.rider,
-                                child: Text(
-                                  r.rider.isEmpty
-                                      ? kNotRecorded
-                                      : shortId(r.rider),
-                                  style: cell.copyWith(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              if (r.knownName != null)
-                                Text(
-                                  r.knownName!,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: C.gray,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        DataCell(
-                          r.device == null
-                              ? const Text(kNotRecorded, style: missing)
-                              : Tooltip(
-                                  message: r.device!,
-                                  child: Text(
-                                    shortId(r.device!),
-                                    style: cell,
-                                  ),
-                                ),
-                        ),
-                        DataCell(Text(dateTime(r.started), style: cell)),
-                        DataCell(reading(r.initial)),
-                        DataCell(reading(r.finalReading)),
-                        DataCell(
-                          r.attempt == null
-                              ? const Text('—', style: missing)
-                              : Text(
-                                  r.attemptLimit == null
-                                      ? '${r.attempt}'
-                                      : '${r.attempt} of ${r.attemptLimit}',
-                                  style: cell,
-                                ),
-                        ),
-                        DataCell(
-                          Text(
-                            verificationLabel(r.verificationMethod),
-                            style: r.verificationMethod == null ? missing : cell,
-                          ),
-                        ),
-                        DataCell(
-                          Tooltip(
-                            message: [
-                              r.result,
-                              if (r.endReason != null)
-                                'Ended: ${humanize(r.endReason!)}',
-                            ].join('\n'),
-                            child: outcomeBadge(r.outcome),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
+    return tableShell(
+      (width) => DataTable(
+        showCheckboxColumn: false,
+        sortColumnIndex: sortColumn,
+        sortAscending: sortAscending,
+        headingRowColor: WidgetStatePropertyAll(C.raised),
+        headingRowHeight: 46,
+        dataRowMinHeight: 58,
+        dataRowMaxHeight: 58,
+        horizontalMargin: 18,
+        columnSpacing: spreadSpacing(width),
+        dividerThickness: 0.6,
+        columns: [
+          column('RIDER'),
+          column('DEVICE'),
+          column('DATE & TIME'),
+          column('FINAL BrAC', numeric: true),
+          column('ATTEMPT'),
+          column('VERIFICATION'),
+          column('OUTCOME'),
+        ],
+        rows: [
+          for (final r in visible)
+            DataRow(
+              selected: selectedRideKey == r.rowKey,
+              onSelectChanged: (_) => setState(
+                () => selectedRideKey = selectedRideKey == r.rowKey
+                    ? null
+                    : r.rowKey,
               ),
+              color: WidgetStateProperty.resolveWith(
+                (states) => rowColor(states, failure: r.outcome.isFailure),
+              ),
+              cells: [
+                DataCell(
+                  riderCell(
+                    r.riderName,
+                    r.knownName != null ? 'ID ${shortId(r.rider)}' : null,
+                    r.rider.isEmpty ? 'Rider not recorded' : r.rider,
+                  ),
+                ),
+                DataCell(
+                  r.device == null
+                      ? Text(kNotRecorded, style: missingStyle)
+                      : Tooltip(
+                          message: r.device!,
+                          child: Text(shortId(r.device!), style: cellStyle),
+                        ),
+                ),
+                DataCell(Text(dateTime(r.started), style: cellStyle)),
+                DataCell(reading(r.finalReading)),
+                DataCell(
+                  r.attempt == null
+                      ? Text('—', style: missingStyle)
+                      : Text(
+                          r.attemptLimit == null
+                              ? '${r.attempt}'
+                              : '${r.attempt} of ${r.attemptLimit}',
+                          style: cellStyle,
+                        ),
+                ),
+                DataCell(
+                  Text(
+                    verificationLabel(r.verificationMethod),
+                    style: cellStyle,
+                  ),
+                ),
+                DataCell(
+                  Tooltip(
+                    message: [
+                      r.result,
+                      if (r.endReason != null)
+                        'Ended: ${humanize(r.endReason!)}',
+                    ].join('\n'),
+                    child: outcomeBadge(r.outcome),
+                  ),
+                ),
+              ],
             ),
-          );
-        },
+        ],
+      ),
+    );
+  }
+
+  Widget outcomeBadge(Outcome o) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: o.color.withAlpha(C.dark ? 40 : 26),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(o.icon, size: 13, color: o.color),
+          const SizedBox(width: 6),
+          Text(
+            o.label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: o.color,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3252,10 +3653,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   Widget companionRecordsSection() {
     if (companion.total == 0) {
-      return Container(
+      return SizedBox(
         width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: card(),
         child: noRowsBox(Icons.inbox_outlined, noCompanionMessage, height: 140),
       );
     }
@@ -3270,19 +3669,10 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     final start = rows.isEmpty ? 0 : current * companionPageSize + 1;
     final end = rows.isEmpty ? 0 : current * companionPageSize + visible.length;
 
-    const header = TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      color: C.gray,
-      letterSpacing: 0.6,
-    );
-    const cell = TextStyle(fontSize: 12.5, color: C.ink);
-    const missing = TextStyle(fontSize: 12.5, color: C.gray);
-
     DataColumn column(String label, {bool numeric = false}) {
       return DataColumn(
         numeric: numeric,
-        label: Text(label, style: header),
+        label: Text(label, style: headerStyle),
         onSort: (index, ascending) => setState(() {
           companionSortColumn = index;
           companionSortAscending = ascending;
@@ -3297,57 +3687,41 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       return duration(r.responseSeconds);
     }
 
-    return Container(
+    String keyOf(CompanionRequest r) =>
+        r.id.isEmpty ? '${r.createdAt.toIso8601String()}|${r.riderId}' : r.id;
+
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              searchBox(
-                controller: companionSearchController,
-                hint: 'Search rider ID, status, responder…',
-                value: companionSearch,
-                onChanged: (value) => setState(() {
-                  companionSearch = value;
-                  companionPage = 0;
-                }),
-                onClear: () => setState(() {
-                  companionSearchController.clear();
-                  companionSearch = '';
-                  companionPage = 0;
-                }),
+          recordsToolbar(
+            hint: 'Search rider, status or responder…',
+            controls: [
+              statusChoice(
+                'All  ${companion.total}',
+                companionStatusFilter == null,
+                () => setCompanionStatus(null),
+                C.ink,
               ),
-              ChoiceChip(
-                label: Text('All (${companion.total})'),
-                selected: companionStatusFilter == null,
-                onSelected: (_) => setState(() {
-                  companionStatusFilter = null;
-                  companionPage = 0;
-                }),
-              ),
-              for (final e in companion.statusCounts.entries)
-                ChoiceChip(
-                  label: Text('${companionStatusLabel(e.key)} (${e.value})'),
-                  selected: companionStatusFilter == e.key,
-                  onSelected: (_) => setState(() {
-                    companionStatusFilter = e.key;
-                    companionPage = 0;
-                  }),
+              // Pending right beside All, then the remaining statuses.
+              for (final e in [
+                ...companion.statusCounts.entries.where(
+                  (e) => e.key == 'pending',
+                ),
+                ...companion.statusCounts.entries.where(
+                  (e) => e.key != 'pending',
+                ),
+              ])
+                statusChoice(
+                  '${companionStatusLabel(e.key)}  ${e.value}',
+                  companionStatusFilter == e.key,
+                  () => setCompanionStatus(e.key),
+                  companionStatusColor(e.key),
                 ),
               if (hasCompanionFilters)
                 TextButton.icon(
-                  onPressed: () => setState(() {
-                    companionSearchController.clear();
-                    companionSearch = '';
-                    companionStatusFilter = null;
-                    companionPage = 0;
-                  }),
+                  onPressed: () => setState(clearCompanionFilters),
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
                   label: const Text('Clear filters'),
                   style: TextButton.styleFrom(foregroundColor: C.red),
@@ -3362,103 +3736,88 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
               height: 130,
             )
           else
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: C.border),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                    child: DataTable(
-                      sortColumnIndex: companionSortColumn,
-                      sortAscending: companionSortAscending,
-                      headingRowColor: WidgetStateProperty.all(C.surface),
-                      headingRowHeight: 46,
-                      dataRowMinHeight: 50,
-                      dataRowMaxHeight: 50,
-                      horizontalMargin: 18,
-                      columnSpacing: 24,
-                      dividerThickness: 0.6,
-                      columns: [
-                        column('RIDER ID'),
-                        column('REQUESTED'),
-                        column('BrAC', numeric: true),
-                        column('ATTEMPT', numeric: true),
-                        column('STATUS'),
-                        column('RESPONSE TIME'),
-                        column('RESPONDED BY'),
-                      ],
-                      rows: [
-                        for (final r in visible)
-                          DataRow(
-                            cells: [
-                              DataCell(
-                                r.riderId.isEmpty
-                                    ? const Text(kNotRecorded, style: missing)
-                                    : Tooltip(
-                                        message: r.riderId,
-                                        child: Text(
-                                          shortId(r.riderId),
-                                          style: cell.copyWith(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                              ),
-                              DataCell(Text(dateTime(r.createdAt), style: cell)),
-                              DataCell(
-                                Text(
-                                  r.alcohol == null
-                                      ? kNotRecorded
-                                      : brac(r.alcohol),
-                                  style: r.alcohol == null ? missing : cell,
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  r.attempt == null ? '—' : '${r.attempt}',
-                                  style: r.attempt == null ? missing : cell,
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  companionStatusLabel(r.status).toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: companionStatusColor(r.status),
+            tableShell(
+              (width) => DataTable(
+                showCheckboxColumn: false,
+                sortColumnIndex: companionSortColumn,
+                sortAscending: companionSortAscending,
+                headingRowColor: WidgetStatePropertyAll(C.raised),
+                headingRowHeight: 46,
+                dataRowMinHeight: 58,
+                dataRowMaxHeight: 58,
+                horizontalMargin: 18,
+                columnSpacing: spreadSpacing(width),
+                dividerThickness: 0.6,
+                columns: [
+                  column('COMPANION'),
+                  column('RIDER'),
+                  column('REQUESTED'),
+                  column('BrAC', numeric: true),
+                  column('ATTEMPT', numeric: true),
+                  column('STATUS'),
+                  column('RESPONSE TIME'),
+                ],
+                rows: [
+                  for (final r in visible)
+                    DataRow(
+                      selected: selectedCompanionKey == keyOf(r),
+                      onSelectChanged: (_) => setState(
+                        () => selectedCompanionKey =
+                            selectedCompanionKey == keyOf(r) ? null : keyOf(r),
+                      ),
+                      color: WidgetStateProperty.resolveWith(
+                        (s) => rowColor(s),
+                      ),
+                      cells: [
+                        DataCell(
+                          r.respondedBy == null
+                              ? Text('No response', style: missingStyle)
+                              : Tooltip(
+                                  message: r.respondedBy!,
+                                  child: Text(
+                                    r.responderName!,
+                                    style: cellStyle.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              DataCell(
-                                Text(
-                                  responseText(r),
-                                  style: r.responseSeconds == null
-                                      ? missing
-                                      : cell,
-                                ),
-                              ),
-                              DataCell(
-                                r.respondedBy == null
-                                    ? const Text('—', style: missing)
-                                    : Tooltip(
-                                        message: r.respondedBy!,
-                                        child: Text(
-                                          shortId(r.respondedBy!),
-                                          style: cell,
-                                        ),
-                                      ),
-                              ),
-                            ],
+                        ),
+                        DataCell(
+                          riderCell(
+                            r.riderName,
+                            r.riderKnownName != null
+                                ? 'ID ${shortId(r.riderId)}'
+                                : null,
+                            r.riderId.isEmpty
+                                ? 'Rider not recorded'
+                                : r.riderId,
                           ),
+                        ),
+                        DataCell(Text(dateTime(r.createdAt), style: cellStyle)),
+                        DataCell(
+                          Text(
+                            r.alcohol == null ? kNotRecorded : brac(r.alcohol),
+                            style: r.alcohol == null ? missingStyle : cellStyle,
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            r.attempt == null ? '—' : '${r.attempt}',
+                            style: r.attempt == null ? missingStyle : cellStyle,
+                          ),
+                        ),
+                        DataCell(companionStatusBadge(r.status)),
+                        DataCell(
+                          Text(
+                            responseText(r),
+                            style: r.responseSeconds == null
+                                ? missingStyle
+                                : cellStyle,
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ),
+                ],
               ),
             ),
           const SizedBox(height: 14),
@@ -3476,108 +3835,126 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  Widget outcomeChoice(Outcome? value, String label, int count, Color dot) {
-    final selected = outcomeFilter == value;
-    return ChoiceChip(
-      selected: selected,
-      showCheckmark: false,
-      onSelected: (_) => setState(() {
-        outcomeFilter = value;
-        page = 0;
-      }),
-      avatar: Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(
-          color: selected ? C.white : dot,
-          shape: BoxShape.circle,
-        ),
-      ),
-      label: Text('$label  $count'),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        color: selected ? C.white : C.ink2,
-      ),
-      selectedColor: C.ink,
-      backgroundColor: C.white,
-      side: BorderSide(color: selected ? C.ink : C.border),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    );
-  }
-
-  Widget activeFilter(String label, VoidCallback onRemove) {
-    return InputChip(
-      label: Text(label),
-      labelStyle: const TextStyle(
-        fontSize: 12,
-        color: C.darkRed,
-        fontWeight: FontWeight.w500,
-      ),
-      backgroundColor: C.softRed,
-      side: BorderSide(color: C.red.withAlpha(50)),
-      deleteIconColor: C.darkRed,
-      onDeleted: () => setState(() {
-        onRemove();
-        page = 0;
-      }),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    );
-  }
-
-
-  Widget outcomeBadge(Outcome o) {
-    final failed = o.isFailure;
+  Widget companionStatusBadge(String status) {
+    final color = companionStatusColor(status);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: failed ? C.softRed : C.white,
+        color: color.withAlpha(C.dark ? 40 : 26),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: failed ? C.red.withAlpha(60) : C.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(o.icon, size: 13, color: o.color),
-          const SizedBox(width: 6),
-          Text(
-            o.label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: failed ? C.darkRed : C.ink2,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget pageButton(IconData icon, VoidCallback? onPressed) {
-    final enabled = onPressed != null;
-    return Material(
-      color: enabled ? C.ink : C.surface,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          width: 38,
-          height: 38,
-          child: Icon(icon, color: enabled ? C.white : C.muted),
+      child: Text(
+        companionStatusLabel(status),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
         ),
       ),
     );
   }
 }
 
+// ============================================================
+// SEARCH FIELD
+// ============================================================
+
+class SearchField extends StatefulWidget {
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  const SearchField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  @override
+  State<SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<SearchField> {
+  final FocusNode focus = FocusNode();
+
+  void refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    focus.addListener(refresh);
+  }
+
+  @override
+  void dispose() {
+    focus.removeListener(refresh);
+    focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: kControlHeight,
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      decoration: BoxDecoration(
+        color: C.raised,
+        borderRadius: BorderRadius.circular(kControlRadius),
+        border: Border.all(color: focus.hasFocus ? C.red : C.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(Icons.search_rounded, size: 18, color: C.gray),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: focus,
+              onChanged: widget.onChanged,
+              cursorColor: C.red,
+              style: TextStyle(fontSize: 13, color: C.ink),
+              decoration: InputDecoration.collapsed(
+                hintText: widget.hint,
+                hintStyle: TextStyle(fontSize: 13, color: C.gray),
+              ),
+            ),
+          ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: widget.controller,
+            builder: (context, value, _) => value.text.isEmpty
+                ? const SizedBox(width: 8)
+                : IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: widget.onClear,
+                    icon: Icon(Icons.close_rounded, size: 16, color: C.gray),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 32,
+                      height: 32,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 // ============================================================
 // LIVE CLOCK
 // ============================================================
 
 class LiveClock extends StatefulWidget {
-  const LiveClock({super.key});
+  /// Passed in so the clock repaints with the right colours on a theme change.
+  final bool dark;
+  const LiveClock({super.key, required this.dark});
 
   @override
   State<LiveClock> createState() => _LiveClockState();
@@ -3619,149 +3996,145 @@ class _LiveClockState extends State<LiveClock> {
     final time =
         '$hour:${two(now.minute)}:${two(now.second)} ${now.hour < 12 ? 'AM' : 'PM'}';
 
-    return Row(
-      children: [
-        Flexible(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '${_days[now.weekday - 1]}, ${longDate(now)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: C.ink,
-                  ),
-                ),
-                TextSpan(
-                  text: '   $time',
-                  style: const TextStyle(color: C.gray),
-                ),
-              ],
-            ),
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 15),
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '${_days[now.weekday - 1]}, ${longDate(now)}',
+            style: TextStyle(fontWeight: FontWeight.w600, color: C.ink),
           ),
-        ),
-      ],
+          TextSpan(
+            text: '   $time',
+            style: TextStyle(color: C.gray),
+          ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 15),
     );
   }
 }
 
 // ============================================================
-// KPI CARD
+// KPI CARD — flat card, tinted icon chip and a per-card accent
 // ============================================================
 
 class KpiCard extends StatelessWidget {
   final String title;
-  final double value;
-  final String Function(double) format;
+  final String value;
   final String caption;
   final IconData icon;
   final Color accent;
-  final bool featured;
   final double? progress;
 
   const KpiCard({
     super.key,
     required this.title,
     required this.value,
-    required this.format,
     required this.caption,
     required this.icon,
-    this.accent = C.red,
-    this.featured = false,
+    required this.accent,
     this.progress,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = featured ? C.white : C.ink;
-    final sub = featured ? Colors.white70 : C.gray;
-
+    // Same structure in every card (header, value, progress slot, two-line
+    // caption slot) so neighbouring cards match in height.
     return Container(
-      height: 160,
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: featured
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [C.red, C.darkRed],
-              )
-            : null,
-        color: featured ? null : C.white,
-        borderRadius: BorderRadius.circular(20),
-        border: featured ? null : Border.all(color: C.border),
+        color: C.card,
+        borderRadius: BorderRadius.circular(kCardRadius),
+        border: Border.all(color: C.border),
         boxShadow: [
           BoxShadow(
-            color: (featured ? C.red : C.ink).withAlpha(featured ? 55 : 8),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: C.shadow,
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: featured
-                      ? C.white.withAlpha(40)
-                      : accent.withAlpha(24),
-                  borderRadius: BorderRadius.circular(11),
+          Container(height: 3, color: accent),
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: accent.withAlpha(C.dark ? 46 : 28),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, size: 19, color: accent),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: C.gray,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                child: Icon(icon, size: 20, color: featured ? C.white : accent),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
+                const SizedBox(height: 14),
+                Text(
+                  value,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: sub,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w700,
+                    color: C.ink,
+                    letterSpacing: -0.6,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: value),
-            duration: const Duration(milliseconds: 1000),
-            curve: Curves.easeOutCubic,
-            builder: (_, v, _) => Text(
-              format(v),
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w600,
-                color: fg,
-                letterSpacing: -0.8,
-              ),
+                SizedBox(
+                  height: 16,
+                  child: progress == null
+                      ? null
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: progress!.clamp(0, 1).toDouble(),
+                              minHeight: 5,
+                              color: accent,
+                              backgroundColor: accent.withAlpha(
+                                C.dark ? 50 : 36,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+                SizedBox(
+                  height: 34,
+                  child: Text(
+                    caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.4,
+                      color: C.gray,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 4),
-          if (progress != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress!.clamp(0, 1),
-                minHeight: 5,
-                color: accent,
-                backgroundColor: C.red.withAlpha(40),
-              ),
-            ),
-            const SizedBox(height: 6),
-          ],
-          Text(
-            caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: sub),
           ),
         ],
       ),
@@ -3770,20 +4143,8 @@ class KpiCard extends StatelessWidget {
 }
 
 // ============================================================
-// DATABASE
+// APP ICON
 // ============================================================
-
-const Map<String, String> kRiderNames = {
-  '007f347f-3305-5316-b7c2-74ad965b73b5': 'Joeseht Basilio',
-  'c8307178-1baa-5dcb-a98b-52bca632ec1c': 'Nathaniel Baculi',
-  '7d0c47ab-8f3d-507b-9fee-4915c646aae6': 'Rose Marie Roxas',
-  '75921ea1-7dfb-5db3-b03a-8733e40134ab': 'Jenna Diaz',
-  '16431207-211f-5d42-a0f0-470d8fb58543': 'Jefferson Attractivo',
-  '39004512-17d0-5082-8238-c5599c7c6b61': 'Jeric Rotoni',
-  'cbb02af8-dd60-56bc-b609-d4fded04b73c': 'Alexis Olaybal',
-  '326745a9': 'Mark Anthony Reyes',
-  'd7ecdb22': 'Kristine Joy Santos',
-};
 
 /// MotoLock admin app icon (public/assets/icon/admin-app-icon.jpg).
 const String kAppIconJpg =

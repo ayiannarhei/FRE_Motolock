@@ -31,3 +31,4 @@ flutter:
   assets:
     - assets/ride.csv
     - assets/companion.csv
+    - assets/users.csv
