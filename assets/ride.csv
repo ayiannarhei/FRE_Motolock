@@ -1,0 +1,101 @@
+﻿id,user_id,device_id,start_time,end_time,initial_brac_level,final_brac_level,status,failure_reason,event_type,verification_result,verification_method,end_reason
+7f06383f-643f-46db-8314-3711a081fefa,f8471853-364b-4b87-b31c-f7af4af373e1,aceb3ce6-ac85-466d-8391-5fa662eb744b,2026-11-23 05:03:07+00,null,0.059,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+5cebbc79-aee7-425a-a394-cef2a23ae8bc,f8471853-364b-4b87-b31c-f7af4af373e1,aceb3ce6-ac85-466d-8391-5fa662eb744b,2026-11-23 05:00:01+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+fcaaab43-0726-4928-ab30-82e1d3423d68,f8471853-364b-4b87-b31c-f7af4af373e1,aceb3ce6-ac85-466d-8391-5fa662eb744b,2026-11-23 04:56:06+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+0b70df86-97ee-4be7-9d8c-ce6723b8370a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 04:19:00+00,null,0.064,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+943e3c83-a518-4238-bf7c-3aae23f3ef3b,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 04:18:11+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+d0f328b5-6e36-4507-b334-57e5fc5358ca,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 04:14:08+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+b8f15812-5592-4b9e-8bf4-a5a635aff40e,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 04:13:11+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+b177543f-00f5-4ff8-ae4c-0705fa6d90bd,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:58:10+00,null,0.122,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+d04eea97-10f4-484c-8bd8-51ed4bb93402,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:56:37+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+9f472b08-41df-4475-935b-a9409a557c30,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:54:30+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+0eb10357-1167-44b9-a501-21de0ec24232,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:08:51+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+9a9d0203-9796-4848-8ce1-ec64212f22b8,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:02:58+00,null,0.000,null,completed,null,null,null,none,controller_reported_locked
+29865da4-a32d-4f91-ae79-fcb460a0bd11,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:02:07+00,null,0.000,null,completed,null,null,null,none,controller_reported_locked
+bad1372c-74ea-4e5f-9e6a-01d4ee63f5b0,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 03:00:57+00,null,0.000,null,completed,null,null,null,face,controller_reported_locked
+10f352d5-d302-4945-ad35-021146244b64,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 02:56:14+00,null,0.055,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+09fa7982-3ea1-432a-8edf-ca1bf607115d,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-23 02:52:30+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+772d5503-4f4e-4989-bce5-1987fa6fd9a2,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 06:12:50+00,null,0.000,null,completed,null,null,null,none,controller_reported_locked
+d90406fa-61ea-4b59-a78f-91bb9b8582bc,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 06:07:44+00,null,0.000,null,completed,null,null,null,none,controller_reported_locked
+d7c30270-e4ff-45c1-b9d2-cc13edcf3e5b,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 06:02:34+00,null,0.000,null,completed,null,null,null,face,controller_reported_locked
+7cc85240-ac7e-4273-88b0-473ae865e0f3,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 06:00:25+00,null,0.057,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+fdfbdc6c-1575-4737-996f-d7ad3dd28154,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 05:59:26+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+892c5b75-30a2-4431-bd05-9b4c14c7729a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 05:56:44+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+f5be3c02-da91-4598-a6d3-3dce6bd94294,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 05:53:49+00,null,0.052,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+7dc8ae9e-e08f-4f9d-89f9-2b2a3a744c21,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 05:52:42+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+e79f7517-5c63-4a6f-8091-ce6943ac03a2,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-21 05:52:00+00,null,0.000,null,completed,null,null,null,face,controller_reported_locked
+895a81c0-b61a-4064-86f8-684a1a94120e,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 09:00:12+00,null,0.059,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+32ff719b-584e-41c6-9df3-31536376358f,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:58:25+00,null,0.000,null,completed,null,null,null,face,controller_reported_locked
+f676b9df-5395-4381-ae5c-4c43e8d2dc7b,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:17:09+00,null,0.053,null,failed_brac,Breath test failed (attempt 3 of 3). Locked out for 30 minutes.,null,null,face,null
+c65e3b5a-0374-488b-9c96-577507c2ef98,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:14:53+00,null,0.067,null,failed_brac,Breath test failed (attempt 2 of 3). Early retry allowed by companion Dex Trose.,null,null,face,null
+ed257f0b-6da5-4f45-8258-167b614c5fbd,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:12:04+00,null,0.094,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+606343c6-45d6-4f7d-a4fd-f776c8ca4d6a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:10:29+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+b25ae59d-54e7-49ef-ba5f-a801c0545a15,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:08:10+00,null,0.055,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+578e99f4-1bbe-4837-b2a0-9799f7134cd1,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 08:05:42+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+284d6eed-faee-40ee-bbd1-83ce47241523,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 07:19:41+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+c8ad55c0-d232-499e-bfc0-1a2527b2dc97,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 07:16:35+00,null,0.051,null,failed_brac,Breath test failed (attempt 2 of 3). Early retry allowed by companion Dex Trose.,null,null,face,null
+0f898f3b-ae35-4918-b501-fb404d32626a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 06:45:19+00,null,0.063,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+aac8d758-858f-4c5f-831c-32d1634ce0a3,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 06:22:47+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+abe05b2a-c0b8-497e-b284-a7e27467d28c,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 06:15:48+00,null,0.111,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+79d0eecd-f768-4973-9c7b-37580d9f0535,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 06:14:58+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+e797bad5-ed43-4fc4-a5ae-b4a58947a6e6,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 06:11:12+00,null,0.057,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+6263d94e-e141-43d3-abb3-f74d44dac153,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 06:09:42+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+8db2f2ac-03fc-45b5-9bd9-2c0877dd8d0a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 05:31:01+00,null,0.057,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+7b519e04-9951-4378-89fe-d63779f0c9fb,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 04:47:38+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+a358cdda-42c1-4c7d-a23b-5a6d575ab223,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 04:33:45+00,null,0.051,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+4fc19e90-041a-4c83-adf4-2ac99b89e386,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 04:32:43+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+f3b219f7-9b76-456a-9157-73dd951a3ad0,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 04:31:56+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+4a95dcf6-d630-42a7-91b9-f616efe4cf22,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-20 04:30:49+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+6ea18a22-4ccd-443c-9ec0-af00a227d08a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:38:01+00,null,0.278,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+ff8852d5-a435-43e1-a657-9dc0a3652bd0,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:33:48+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+6efa0a3c-93f4-42cf-93d8-9250ef469138,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:27:46+00,null,0.065,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+3eecb6cc-065a-4ac3-b43d-8f730dd4f21f,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:26:18+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+3e5c6165-a8be-4eb3-ac57-42a4ada92ff6,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:22:50+00,null,0.074,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+6b202e71-e7ab-41ee-9800-7b6fdff5c2c6,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:20:33+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+c71c7c35-7459-4708-9315-a6f8fc5bc3b4,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-19 10:17:12+00,null,0.150,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Dex Trose.,null,null,none,null
+60a1f6db-d90a-4ad4-a212-58027799c15e,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 06:14:47+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+4ad64e4b-40ff-46ae-a760-9a72a781efb3,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 06:12:01+00,null,0.067,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Jane Garcia.,null,null,none,null
+77b74f20-558f-4b63-aa95-d3fa80b68849,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 06:10:45+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+0398b098-e871-4c68-9334-de2cc5be241a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 06:08:20.968+00,null,0.000,null,completed,null,null,passed,face,null
+440ac42d-263b-468d-8d82-940fffa8ff50,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 05:57:17+00,null,0.052,null,failed_brac,Breath test failed (attempt 1 of 3). Early retry allowed by companion Jane Garcia.,null,null,none,null
+d0eac350-a41a-4d23-8d98-5cc9e54b916d,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 05:49:57+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+c99d44b3-d5e2-492e-8700-f745b9c2d785,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 05:23:08+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+20e0511c-e3de-47fb-b121-ea1ee48da8e6,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 05:19:49+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+43bd4513-01b5-4dde-bfb7-27b0c9741ce5,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 03:21:10+00,null,0.094,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+807d7221-ec08-481b-95f7-296f6baec9c0,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 03:06:50+00,null,0.000,null,completed,null,null,null,fingerprint,controller_restarted
+c1d6758f-30e4-45f1-8fd1-aa646a1fa84c,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 02:42:32+00,null,0.148,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+9ef39f4f-188e-4429-b10f-39b010636bc5,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 00:22:23+00,2026-11-18 00:22:48+00,0.000,null,completed,null,null,null,none,manual
+accb1075-4159-47cc-b329-e6065ea8f7b9,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-18 00:04:17+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+3077fc52-09a6-4557-abd1-c95b4a455b54,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 20:22:24+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+c104c533-1a85-47b6-b34c-f3591fcf1122,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 20:00:47+00,2026-11-17 20:01:14+00,0.000,null,completed,null,null,null,face,manual
+216edac7-ee17-4be3-909d-faa9926fa68c,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 19:54:13+00,null,0.086,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+3715fced-7285-4329-b56d-c70ab2206622,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 10:09:06+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+751329d0-e686-48fe-9dc1-7f12cc6e9861,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 10:02:39+00,null,0.182,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+1a3420cf-dd66-440f-b726-b1e22f57608f,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 09:24:02+00,null,0.000,null,completed,null,null,null,face,controller_restarted
+82da9e54-aaeb-419e-8a8c-9ab717ded1fa,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 09:18:01+00,null,0.052,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,none,null
+cb613484-e6df-4ca9-a716-de0de0f61d0c,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 08:58:29+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+4d3f7fb8-e084-4f0d-a5ef-76636d39f841,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-11-17 08:57:27+00,null,0.000,null,completed,null,null,null,none,controller_restarted
+3669b777-06f8-4d55-b70e-1305fd7509ac,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 15:49:04+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+f0f66988-cf94-4c16-b65d-a0b991025501,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 15:41:07+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+5fc04949-dc58-40be-a6d5-fb4a95a7b194,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 15:33:40+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+2507ae1d-a74e-4f54-aac9-3f1c23213c96,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 15:26:52+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+4c328476-b6f5-4bf6-9001-f43b04b9ea04,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 15:24:30+00,2026-10-31 15:26:52+00,0.000,null,completed,null,null,null,null,manual
+9fd09ecf-2e5a-4a48-b131-2e8c5e5053e6,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 14:17:01+00,null,0.071,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,null,null
+838728cc-1c17-4b8a-8ba6-46a54f0648c2,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 14:16:03+00,null,0.043,null,completed,null,null,null,null,controller_restarted
+6073df24-436d-4db7-b2ab-ac65e62024cf,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 14:15:00+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+58514dd3-40a7-4e22-81a2-8a2657c89450,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 14:14:11+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+9af2a8f4-51e6-4a34-935e-28b8c038d3d5,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 14:13:12+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+55bca279-6b17-41f9-8111-3d7597ed068f,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 14:12:54+00,2026-10-31 14:13:11+00,0.000,null,completed,null,null,null,null,manual
+032a3bcd-834e-463e-a466-2778b7de8693,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 13:50:21+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+26d2dd5a-757d-48c3-8a99-47842ea1fe87,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 13:04:35+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+889094b5-8bc3-4c33-ab8e-4600255a54ca,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 13:02:43+00,2026-10-31 13:04:35+00,0.000,null,completed,null,null,null,null,manual
+70ecf5fa-e315-4373-97c5-ec0488e7ad24,ea3d7dfc-27a5-46ea-b24a-bfa1f60728a6,null,2026-10-31 12:54:30+00,null,0.000,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,null,null
+0945cf8c-4148-4444-a144-56ebd163325a,41a95b32-ea2c-48c9-9a50-622cfb6678a0,null,2026-10-26 08:11:17+00,null,0.051,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,null,null
+503a20fb-78ac-47bf-b2a5-df96e6794081,41a95b32-ea2c-48c9-9a50-622cfb6678a0,null,2026-10-26 08:10:01+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+be9ce541-7a0f-4ca0-ad82-c7839853e00a,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 06:02:39+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+585d2b14-eedd-496a-b721-fad111eadb00,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 06:00:10+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+5e788b96-c5ee-47fd-b1aa-5cb43b4c38d3,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 05:56:41+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+36a03c38-0ef5-4d43-bd9b-db014a3293b9,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 05:22:46+00,null,0.070,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,null,null
+25087a1a-35c8-4dbc-9fdc-ee06c2f1ae88,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 05:20:35+00,null,0.000,null,completed,null,null,null,null,controller_restarted
+1881679f-1bd3-46c5-b6b9-adaf6b895f2f,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 05:10:03+00,null,0.052,null,failed_brac,Breath test failed (attempt 1 of 3).,null,null,null,null
+1c8255bd-5bf7-4a89-bc80-c5864523c53e,f8471853-364b-4b87-b31c-f7af4af373e1,null,2026-10-26 05:07:39+00,null,0.019,null,completed,null,null,null,null,controller_restarted

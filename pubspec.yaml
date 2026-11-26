@@ -29,4 +29,5 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/ride_history.csv
+    - assets/ride.csv
+    - assets/companion.csv
